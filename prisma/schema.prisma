@@ -1,0 +1,110 @@
+// =============================================================
+//  PRISMA SCHEMA — Tartan Project
+//  Provider: PostgreSQL
+//
+//  ✅  Prisma 7+: لا تضع url هنا — انتقلت إلى prisma.config.ts
+//  ✅  في Runtime: يتم تمرير الـ URL مباشرة في PrismaClient
+//      عبر خاصية datasourceUrl (انظر src/lib/prisma.ts)
+// =============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────
+//  ضع موديلاتك هنا ↓  (SuperAdmin, Court, Booking … إلخ)
+// ─────────────────────────────────────────────────────────────
+
+model Admin {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String?
+}
+
+// 1. صاحب الملعب (المدير)
+model Owner {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  courtName String?  // اسم الملعب
+  hourlyRate Float   @default(25000) // سعر الساعة الافتراضي
+  logo      String?
+  
+  bookings    Booking[]
+  tournaments Tournament[]
+  teams       Team[]
+}
+
+// 2. الحجوزات اليومية (الجدول)
+model Booking {
+  id          String   @id @default(cuid())
+  teamName    String
+  phone       String
+  startTime   DateTime
+  endTime     DateTime
+  totalPrice  Float
+  status      String   @default("confirmed") // confirmed, cancelled, completed
+  note        String?
+  
+  ownerId     String
+  owner       Owner    @relation(fields: [ownerId], references: [id])
+}
+
+// 3. الفرق المشاركة في البطولات
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  captainName String?
+  phone       String?
+  logo        String?
+  
+  ownerId     String
+  owner       Owner    @relation(fields: [ownerId], references: [id])
+  
+  matchesA    Match[]  @relation("TeamA")
+  matchesB    Match[]  @relation("TeamB")
+  winners     Match[]  @relation("Winner")
+}
+
+// 4. البطولات
+model Tournament {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   @default("knockout") // knockout (خروج مغلوب) or league (نقاط)
+  status      String   @default("draft")    // draft, active, finished
+  startDate   DateTime?
+  
+  ownerId     String
+  owner       Owner    @relation(fields: [ownerId], references: [id])
+  matches     Match[]
+}
+
+// 5. المباريات (خارطة البطولة)
+model Match {
+  id            String   @id @default(cuid())
+  round         Int      @default(1) // دور الـ 16 (1), ربع نهائي (2)...
+  matchOrder    Int      // ترتيب المباراة في الدور (لأغراض الرسم)
+  
+  teamAId       String?
+  teamA         Team?    @relation("TeamA", fields: [teamAId], references: [id])
+  
+  teamBId       String?
+  teamB         Team?    @relation("TeamB", fields: [teamBId], references: [id])
+  
+  scoreA        Int      @default(0)
+  scoreB        Int      @default(0)
+  
+  winnerId      String?
+  winner        Team?    @relation("Winner", fields: [winnerId], references: [id])
+  
+  nextMatchId   String?  // المباراة القادمة للفائز (لبناء الخارطة)
+  
+  tournamentId  String
+  tournament    Tournament @relation(fields: [tournamentId], references: [id])
+}

@@ -1,0 +1,400 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Layout, Menu, Avatar, Typography, Badge, Drawer } from "antd";
+import {
+  DashboardOutlined,
+  CalendarOutlined,
+  TeamOutlined,
+  TrophyOutlined,
+  SettingOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  BellOutlined,
+  UserOutlined,
+  CloseOutlined,
+} from "@ant-design/icons";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const { Header, Content } = Layout;
+const { Text } = Typography;
+
+const SIDEBAR_FULL = 240;
+const SIDEBAR_COLLAPSED = 72;
+
+const navItems = [
+  { key: "/", icon: <DashboardOutlined />, label: "لوحة التحكم", href: "/" },
+  {
+    key: "/booking",
+    icon: <CalendarOutlined />,
+    label: "الحجوزات",
+    href: "/booking",
+  },
+  { key: "/teams", icon: <TeamOutlined />, label: "الفرق", href: "/teams" },
+  {
+    key: "/tournament",
+    icon: <TrophyOutlined />,
+    label: "البطولات",
+    href: "/tournament",
+  },
+  {
+    key: "/settings",
+    icon: <SettingOutlined />,
+    label: "الإعدادات",
+    href: "/settings",
+  },
+];
+
+// ── محتوى السايدبار ───────────────────────────────────────────
+function SidebarContent({ pathname, collapsed, onClose }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      {/* اللوجو */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: collapsed ? "center" : "flex-start",
+          gap: 12,
+          padding: collapsed ? "20px 0" : "20px 20px 16px",
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+          transition: "all 0.25s",
+        }}
+      >
+        <div
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 10,
+            flexShrink: 0,
+            background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 18,
+            fontWeight: 700,
+            color: "#fff",
+            boxShadow: "0 4px 12px rgba(79,125,243,0.4)",
+          }}
+        >
+          ت
+        </div>
+        {!collapsed && (
+          <div style={{ overflow: "hidden" }}>
+            <Text
+              style={{
+                display: "block",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: 16,
+                lineHeight: 1.2,
+                whiteSpace: "nowrap",
+              }}
+            >
+              تارتان
+            </Text>
+            <Text
+              style={{
+                color: "rgba(255,255,255,0.45)",
+                fontSize: 11,
+                whiteSpace: "nowrap",
+              }}
+            >
+              إدارة الملاعب
+            </Text>
+          </div>
+        )}
+      </div>
+
+      {/* القائمة */}
+      <div style={{ flex: 1, paddingTop: 8 }}>
+        <Menu
+          mode="inline"
+          inlineCollapsed={collapsed}
+          selectedKeys={[pathname]}
+          theme="dark"
+          style={{
+            background: "transparent",
+            border: "none",
+            padding: "0 8px",
+          }}
+          items={navItems.map((item) => ({
+            key: item.key,
+            icon: item.icon,
+            label: (
+              <Link href={item.href} onClick={onClose}>
+                {item.label}
+              </Link>
+            ),
+          }))}
+        />
+      </div>
+
+      {/* معلومات المستخدم */}
+      {!collapsed && (
+        <div
+          style={{
+            padding: "16px 20px",
+            borderTop: "1px solid rgba(255,255,255,0.08)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <Avatar
+            size={36}
+            style={{
+              background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
+              flexShrink: 0,
+            }}
+            icon={<UserOutlined />}
+          />
+          <div>
+            <Text
+              style={{
+                color: "#fff",
+                fontSize: 13,
+                fontWeight: 600,
+                display: "block",
+              }}
+            >
+              المدير العام
+            </Text>
+            <Text style={{ color: "rgba(255,255,255,0.4)", fontSize: 11 }}>
+              owner
+            </Text>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Layout الرئيسي ────────────────────────────────────────────
+export default function DashboardLayout({ children }) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
+
+  const siderW = collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_FULL;
+
+  return (
+    <>
+      <style>{`
+        /* ── السايدبار — Desktop ── */
+        .desktop-sider {
+          position: fixed;
+          top: 0; bottom: 0;
+          inset-inline-start: 0;
+          background: linear-gradient(180deg,#0f1729 0%,#1a2744 100%);
+          box-shadow: 2px 0 12px rgba(0,0,0,.25);
+          z-index: 100;
+          overflow-y: auto;
+          overflow-x: hidden;
+          display: flex;
+          flex-direction: column;
+          transition: width 0.25s cubic-bezier(.4,0,.2,1);
+        }
+
+        /* ── المحتوى الرئيسي ── */
+        .main-layout {
+          min-height: 100vh;
+          background: #f0f2f7;
+          display: flex;
+          flex-direction: column;
+          transition: margin 0.25s cubic-bezier(.4,0,.2,1);
+        }
+
+        /* ── الهيدر ── */
+        .top-header {
+          position: sticky; top: 0; z-index: 99;
+          background: #fff;
+          box-shadow: 0 1px 8px rgba(0,0,0,.08);
+          display: flex; align-items: center;
+          justify-content: space-between;
+          padding: 0 20px; height: 60px;
+        }
+
+        /* ── المحتوى ── */
+        .page-content { flex: 1; padding: 20px; }
+
+        /* ── Bottom Nav — موبايل ── */
+        .bottom-nav {
+          display: none;
+          position: fixed;
+          bottom: 0; left: 0; right: 0; height: 64px;
+          background: #fff;
+          border-top: 1px solid #e8eaf0;
+          box-shadow: 0 -4px 16px rgba(0,0,0,.08);
+          z-index: 200; direction: rtl;
+        }
+        .bottom-nav-inner { display: flex; height: 100%; }
+        .bnav-item {
+          flex: 1; display: flex; flex-direction: column;
+          align-items: center; justify-content: center;
+          gap: 3px; cursor: pointer; border: none;
+          background: transparent; text-decoration: none;
+          color: #94a3b8; transition: color .2s;
+          font-family: var(--font-noto-kufi), sans-serif;
+          padding: 0;
+        }
+        .bnav-item.active { color: #4f7df3; }
+        .bnav-item .bnav-icon  { font-size: 20px; line-height: 1; }
+        .bnav-item .bnav-label { font-size: 10px; }
+
+        /* ── Responsive ── */
+        @media (max-width: 767px) {
+          .desktop-sider { display: none !important; }
+          .main-layout   { margin-inline-start: 0 !important; }
+          .bottom-nav    { display: block; }
+          .page-content  { padding: 12px 12px 80px; }
+          .top-header    { padding: 0 12px; height: 56px; }
+          .collapse-btn  { display: none !important; }
+        }
+
+        /* ── Drawer ── */
+        .ant-drawer-body { padding: 0 !important; }
+
+        /* ── Menu ── */
+        .ant-menu-dark .ant-menu-item-selected { background: rgba(79,125,243,0.2) !important; }
+        .ant-menu-dark .ant-menu-item:hover    { background: rgba(255,255,255,0.06) !important; }
+      `}</style>
+
+      <div style={{ direction: "rtl" }}>
+        {/* ─── السايدبار Desktop ─── */}
+        <div className="desktop-sider" style={{ width: siderW }}>
+          <SidebarContent
+            pathname={pathname}
+            collapsed={collapsed}
+            onClose={() => {}}
+          />
+        </div>
+
+        {/* ─── Drawer موبايل ─── */}
+        <Drawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          placement="right"
+          width={260}
+          closeIcon={null}
+          styles={{
+            body: { padding: 0 },
+            wrapper: { background: "linear-gradient(180deg,#0f1729,#1a2744)" },
+          }}
+          style={{ background: "linear-gradient(180deg,#0f1729,#1a2744)" }}
+        >
+          <button
+            onClick={() => setDrawerOpen(false)}
+            style={{
+              position: "absolute",
+              top: 14,
+              left: 14,
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              background: "rgba(255,255,255,0.1)",
+              border: "none",
+              color: "#fff",
+              cursor: "pointer",
+              zIndex: 10,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 14,
+            }}
+          >
+            <CloseOutlined />
+          </button>
+          <SidebarContent
+            pathname={pathname}
+            collapsed={false}
+            onClose={() => setDrawerOpen(false)}
+          />
+        </Drawer>
+
+        {/* ─── المحتوى الرئيسي ─── */}
+        <div className="main-layout" style={{ marginInlineStart: siderW }}>
+          {/* الهيدر */}
+          <div className="top-header">
+            {/* زر تقليص السايدبار — Desktop فقط */}
+            <button
+              className="collapse-btn"
+              onClick={() => setCollapsed((c) => !c)}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 8,
+                border: "1px solid #e8eaf0",
+                background: "#f5f6fa",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 16,
+                color: "#4f7df3",
+                transition: "all 0.2s",
+              }}
+            >
+              {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+            </button>
+
+            {/* أيقونات الجانب */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <Badge count={3} size="small">
+                <button
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 8,
+                    border: "1px solid #e8eaf0",
+                    background: "#f5f6fa",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 16,
+                    color: "#64748b",
+                  }}
+                >
+                  <BellOutlined />
+                </button>
+              </Badge>
+              <Avatar
+                size={34}
+                style={{
+                  background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
+                  cursor: "pointer",
+                }}
+                icon={<UserOutlined />}
+              />
+            </div>
+          </div>
+
+          {/* المحتوى */}
+          <div className="page-content">{children}</div>
+        </div>
+
+        {/* ─── Bottom Navigation — موبايل ─── */}
+        <nav className="bottom-nav">
+          <div className="bottom-nav-inner">
+            {navItems.map((item) => (
+              <Link
+                key={item.key}
+                href={item.href}
+                className={`bnav-item${pathname === item.key ? " active" : ""}`}
+              >
+                <span className="bnav-icon">{item.icon}</span>
+                <span className="bnav-label">{item.label}</span>
+              </Link>
+            ))}
+          </div>
+        </nav>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  font-family: var(--font-noto-kufi), "Noto Kufi Arabic", "Segoe UI", Tahoma, sans-serif;
+}
+
+/* Override AntD font */
+.ant-layout,
+.ant-menu,
+.ant-card,
+.ant-statistic,
+.ant-table,
+.ant-btn,
+.ant-typography {
+  font-family: var(--font-noto-kufi), "Noto Kufi Arabic", "Segoe UI", Tahoma, sans-serif !important;
+}
