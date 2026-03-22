@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import {
   Typography,
   Button,
@@ -27,6 +28,7 @@ import {
   UserOutlined,
   TeamOutlined,
   TrophyOutlined,
+  EyeOutlined,
 } from "@ant-design/icons";
 import { teams as initialTeams } from "@/lib/fakedata";
 
@@ -51,6 +53,7 @@ function getColor(id) {
 // ── كارت الفريق ──────────────────────────────────────────────
 function TeamCard({ team, onEdit, onDelete }) {
   const [hovered, setHovered] = useState(false);
+  const router = useRouter();
 
   return (
     <div
@@ -209,7 +212,7 @@ function TeamCard({ team, onEdit, onDelete }) {
         </div>
 
         {/* شارة */}
-        <Tag
+        {/* <Tag
           style={{
             background: "#eef2ff",
             color: "#4f7df3",
@@ -220,7 +223,24 @@ function TeamCard({ team, onEdit, onDelete }) {
           }}
         >
           #{team.id}
-        </Tag>
+        </Tag> */}
+
+        <Button
+          type="primary"
+          icon={<EyeOutlined />}
+          onClick={() => router.push(`/teams/${team.id}`)}
+          style={{
+            borderRadius: 10,
+            background: "linear-gradient(135deg, #4f7df3, #7c5cbf)",
+            border: "none",
+            height: 36,
+            paddingInline: 18,
+            fontWeight: 600,
+            boxShadow: "0 4px 12px rgba(79,125,243,0.3)",
+          }}
+        >
+          عرض الفريق
+        </Button>
       </div>
     </div>
   );

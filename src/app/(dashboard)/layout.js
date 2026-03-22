@@ -13,6 +13,13 @@ import {
   BellOutlined,
   UserOutlined,
   CloseOutlined,
+  DollarCircleOutlined,
+  DownCircleFilled,
+  UpCircleFilled,
+  DownCircleOutlined,
+  UpCircleOutlined,
+  DollarOutlined,
+  FallOutlined,
 } from "@ant-design/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -26,11 +33,24 @@ const SIDEBAR_COLLAPSED = 72;
 const navItems = [
   { key: "/", icon: <DashboardOutlined />, label: "لوحة التحكم", href: "/" },
   {
+    key: "/revenues",
+    icon: <DollarOutlined />,
+    label: "الإيرادات",
+    href: "/revenues",
+  },
+  {
     key: "/booking",
     icon: <CalendarOutlined />,
     label: "الحجوزات",
     href: "/booking",
   },
+  {
+    key: "/expenses",
+    icon: <FallOutlined />,
+    label: "المصروفات",
+    href: "/expenses",
+  },
+
   { key: "/teams", icon: <TeamOutlined />, label: "الفرق", href: "/teams" },
   {
     key: "/tournament",

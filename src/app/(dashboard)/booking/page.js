@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Typography, Button, Modal, Form, Input, Select,
   TimePicker, DatePicker, Tag, Tooltip, Popconfirm,
@@ -34,7 +34,7 @@ const STATUS_MAP = {
 // الاسم المختصر للعرض "فريق1 ضد فريق2" أو أحرف أولى على الـ Timeline
 function matchLabel(b)      { return `${b.team1} ضد ${b.team2}`; }
 function matchShort(b)      { return `${b.team1?.[0] ?? "؟"}/${b.team2?.[0] ?? "؟"}`; }
-function fmtTime(iso)       { return dayjs(iso).format("HH:mm"); }
+function fmtTime(iso)       { return dayjs(iso).format("h:mm a"); }
 function toHourFrac(iso)    { const d = dayjs(iso); return d.hour() + d.minute() / 60; }
 
 // ── شريط Timeline ─────────────────────────────────────────────
@@ -57,7 +57,7 @@ function BookingSlot({ booking, isSelected, onClick }) {
       <div
         onClick={() => onClick(booking)}
         style={{
-          position: "absolute", left: `${left}%`, width: `${width}%`,
+          position: "absolute", right: `${left}%`, width: `${width}%`,
           top: 6, bottom: 6, background: s.bg,
           border: `1.5px solid ${isSelected ? s.color : s.border}`,
           borderRadius: 8, cursor: "pointer", overflow: "hidden",
@@ -84,6 +84,13 @@ export default function BookingPage() {
   const [detailBooking,  setDetailBooking]  = useState(null);
   const [form]                              = Form.useForm();
   const [messageApi, ctx]                   = message.useMessage();
+  const [now, setNow]                       = useState(dayjs());
+
+  // تحديث الوقت الحالي كل دقيقة لضمان دقة السهم
+  useEffect(() => {
+    const timer = setInterval(() => setNow(dayjs()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   // حجوزات اليوم المختار
   const dayBookings = useMemo(() => {
@@ -275,18 +282,18 @@ export default function BookingPage() {
                 <div style={{ position: "relative", height: 56 }}>
                   <div style={{ position: "absolute", inset: 0, display: "flex", borderRadius: 10, overflow: "hidden" }}>
                     {HOURS.map((h, i) => (
-                      <div key={h} style={{ flex: 1, borderRight: i < HOURS.length - 1 ? "1px solid #f1f5f9" : "none", background: isToday && h < dayjs().hour() ? "#f8fafc" : "#fff" }} />
+                      <div key={h} style={{ flex: 1, borderRight: i < HOURS.length - 1 ? "1px solid #f1f5f9" : "none", background: isToday && h < now.hour() ? "#f8fafc" : "#fff" }} />
                     ))}
                   </div>
 
                   {/* خط الوقت الحالي */}
                   {isToday && (() => {
-                    const frac = dayjs().hour() + dayjs().minute() / 60;
+                    const frac = now.hour() + now.minute() / 60;
                     if (frac < HOUR_START || frac > HOUR_END) return null;
                     const pos = ((frac - HOUR_START) / (HOUR_END - HOUR_START)) * 100;
                     return (
-                      <div style={{ position: "absolute", left: `${pos}%`, top: 0, bottom: 0, width: 2, background: "#ef4444", zIndex: 5 }}>
-                        <div style={{ position: "absolute", top: -5, left: -5, width: 12, height: 12, borderRadius: "50%", background: "#ef4444" }} />
+                      <div style={{ position: "absolute", right: `${pos}%`, top: 0, bottom: 0, width: 2, background: "#ef4444", zIndex: 5 }}>
+                        <div style={{ position: "absolute", top: -5, right: -5, width: 12, height: 12, borderRadius: "50%", background: "#ef4444" }} />
                       </div>
                     );
                   })()}
@@ -440,12 +447,12 @@ export default function BookingPage() {
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item name="startTime" label={<Text strong>وقت البدء</Text>} rules={[{ required: true, message: "اختر وقت البدء" }]}>
-                <TimePicker format="HH:mm" style={{ width: "100%", borderRadius: 8 }} minuteStep={30} needConfirm={false} placeholder="من" />
+                <TimePicker format="h:mm a" style={{ width: "100%", borderRadius: 8 }} minuteStep={30} needConfirm={false} placeholder="من" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="endTime" label={<Text strong>وقت الانتهاء</Text>} rules={[{ required: true, message: "اختر وقت الانتهاء" }]}>
-                <TimePicker format="HH:mm" style={{ width: "100%", borderRadius: 8 }} minuteStep={30} needConfirm={false} placeholder="إلى" />
+                <TimePicker format="h:mm a" style={{ width: "100%", borderRadius: 8 }} minuteStep={30} needConfirm={false} placeholder="إلى" />
               </Form.Item>
             </Col>
           </Row>

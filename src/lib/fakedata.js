@@ -4,6 +4,7 @@ export const dashboardData = {
     bookingNumber: 10,
     tournamentNumber: 1,
     monyperMonth: "2 مليون د.ع",
+    expenses: "1.3 مليون د.ع",
   },
   weekActivity: [
     {

@@ -31,6 +31,7 @@ model Owner {
   id        String   @id @default(cuid())
   email     String   @unique
   password  String
+  phone     String?
   name      String?
   courtName String?  // اسم الملعب
   hourlyRate Float   @default(25000) // سعر الساعة الافتراضي
@@ -39,6 +40,32 @@ model Owner {
   bookings    Booking[]
   tournaments Tournament[]
   teams       Team[]
+  expenses    Expense[]
+  revenues    Revenue[]
+}
+
+// 6. المصروفات
+model Expense {
+  id          String   @id @default(cuid())
+  title       String   // اسم المصروف (كهرباء، مياه، عمال...)
+  amount      Float    // المبلغ
+  date        DateTime @default(now())
+  description String?  // ملاحظات
+  
+  ownerId     String
+  owner       Owner    @relation(fields: [ownerId], references: [id])
+}
+
+// 7. الإيرادات
+model Revenue {
+  id          String   @id @default(cuid())
+  source      String   // مصدر الإيراد (حجز، بطولة...)
+  amount      Float    // المبلغ
+  date        DateTime @default(now())
+  description String?  // ملاحظات
+  
+  ownerId     String
+  owner       Owner    @relation(fields: [ownerId], references: [id])
 }
 
 // 2. الحجوزات اليومية (الجدول)
@@ -63,6 +90,7 @@ model Team {
   captainName String?
   phone       String?
   logo        String?
+  players     Json?
   
   ownerId     String
   owner       Owner    @relation(fields: [ownerId], references: [id])
