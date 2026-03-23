@@ -62,7 +62,7 @@ export async function createBookingAction(values) {
       team1: values.team1,
       team2: values.team2,
       startTime: values.startTime,
-      endTime: values.endTime
+      endTime: values.endTime,
     });
 
     const booking = await prisma.booking.create({
@@ -157,5 +157,103 @@ export async function deleteBookingAction(id) {
     return { success: true };
   } catch (error) {
     return { success: false, error: "فشل في الحذف" };
+  }
+}
+
+/**
+ * جلب روابط الحجز العامة للمالك
+ */
+export async function getBookingLinksAction() {
+  try {
+    const user = await getAuthUser();
+    if (!user) return { success: false, error: "انتهت الجلسة" };
+
+    const links = await prisma.bookingLink.findMany({
+      where: { ownerId: user.id },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return { success: true, data: links };
+  } catch (error) {
+    console.error("getBookingLinksAction error:", error);
+    return { success: false, error: "فشل جلب روابط الحجز" };
+  }
+}
+
+/**
+ * إنشاء رابط حجز عام جديد
+ */
+export async function createBookingLinkAction(values) {
+  try {
+    const user = await getAuthUser();
+    if (!user) return { success: false, error: "انتهت الجلسة" };
+
+    const link = await prisma.bookingLink.create({
+      data: {
+        title: values.title,
+        description: values.description,
+        location: values.location,
+        price: parseFloat(values.price || 10000),
+        matchTime: new Date(values.matchTime),
+        maxPlayers: parseInt(values.maxPlayers || 26),
+        ownerId: user.id,
+        questions: values.questions || [], // حفظ الأسئلة الإضافية
+        players: [], // مصفوفة فارغة افتراضياً
+      },
+    });
+
+    revalidatePath("/booking");
+    return { success: true, data: link };
+  } catch (error) {
+    console.error("createBookingLinkAction error:", error);
+    return { success: false, error: "فشل إنشاء الرابط" };
+  }
+}
+
+/**
+ * حذف رابط حجز عام
+ */
+export async function deleteBookingLinkAction(id) {
+  try {
+    const user = await getAuthUser();
+    if (!user) return { success: false, error: "انتهت الجلسة" };
+
+    await prisma.bookingLink.deleteMany({
+      where: { id, ownerId: user.id },
+    });
+
+    revalidatePath("/booking");
+    return { success: true };
+  } catch (error) {
+    console.error("deleteBookingLinkAction error:", error);
+    return { success: false, error: "فشل الحذف" };
+  }
+}
+
+/**
+ * جلب تفاصيل الرابط العام والأشخاص المسجلين للمالك
+ */
+export async function getBookingLinkDetailAction(id) {
+  try {
+    const user = await getAuthUser();
+    if (!user) return { success: false, error: "انتهت الجلسة" };
+
+    const link = await prisma.bookingLink.findFirst({
+      where: { id, ownerId: user.id },
+    });
+
+    if (!link) return { success: false, error: "الرابط غير موجود" };
+
+    return { 
+      success: true, 
+      data: {
+        ...link,
+        matchTime: link.matchTime.toISOString(),
+        createdAt: link.createdAt.toISOString()
+      } 
+    };
+  } catch (error) {
+    console.error("getBookingLinkDetailAction error:", error);
+    return { success: false, error: "فشل جلب التفاصيل" };
   }
 }

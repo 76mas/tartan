@@ -35,6 +35,7 @@ model Owner {
   revenues    Revenue[]
   teams       Team[]
   tournaments Tournament[]
+  bookingLinks BookingLink[]
 }
 
 model Expense {
@@ -69,6 +70,21 @@ model Booking {
   team1      String
   team2      String?
   owner      Owner    @relation(fields: [ownerId], references: [id])
+}
+
+model BookingLink {
+  id           String   @id @default(cuid())
+  title        String   
+  description  String?
+  location     String?  
+  price        Float    @default(10000)
+  matchTime    DateTime
+  maxPlayers   Int      @default(26)
+  questions    Json?    @default("[]")
+  players      Json     @default("[]") 
+  ownerId      String
+  owner        Owner    @relation(fields: [ownerId], references: [id])
+  createdAt    DateTime @default(now())
 }
 
 model Team {

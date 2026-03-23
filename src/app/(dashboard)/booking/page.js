@@ -21,6 +21,8 @@ import {
   Divider,
   Empty,
   Card,
+  Tabs,
+  Badge,
 } from "antd";
 import {
   PlusOutlined,
@@ -34,7 +36,13 @@ import {
   CalendarOutlined,
   CheckOutlined,
   SwapOutlined,
+  LinkOutlined,
+  CopyOutlined,
+  GlobalOutlined,
+  UsergroupAddOutlined,
+  MinusCircleOutlined,
 } from "@ant-design/icons";
+import Link from "next/link";
 import dayjs from "dayjs";
 import "dayjs/locale/ar";
 import {
@@ -44,6 +52,9 @@ import {
   updateBookingAction,
   updateBookingStatusAction,
   deleteBookingAction,
+  getBookingLinksAction,
+  createBookingLinkAction,
+  deleteBookingLinkAction,
 } from "./action";
 
 dayjs.locale("ar");
@@ -52,7 +63,7 @@ const { Title, Text } = Typography;
 
 // ── الثوابت ───────────────────────────────────────────────────
 const HOUR_START = 8;
-const HOUR_END = 24;
+const HOUR_END = 27;
 const HOURS = Array.from(
   { length: HOUR_END - HOUR_START },
   (_, i) => i + HOUR_START,
@@ -89,15 +100,27 @@ function matchShort(b) {
 function fmtTime(iso) {
   return dayjs(iso).format("h:mm a");
 }
-function toHourFrac(iso) {
+function toHourFrac(iso, referenceDate) {
   const d = dayjs(iso);
-  return d.hour() + d.minute() / 60;
+  let hour = d.hour();
+
+  // إذا كان الوقت في الساعات الأولى من الصباح (مثلاً 1ص أو 2ص)
+  // وكان تاريخ اليوم المختار هو اليوم السابق، نعتبرها ساعة 24+
+  if (referenceDate) {
+    const ref = dayjs(referenceDate).startOf("day");
+    const bDate = d.startOf("day");
+    if (bDate.isAfter(ref)) {
+      hour += 24;
+    }
+  }
+
+  return hour + d.minute() / 60;
 }
 
 // ── شريط Timeline ─────────────────────────────────────────────
 function BookingSlot({ booking, isSelected, onClick }) {
-  const startFrac = toHourFrac(booking.startTime);
-  const endFrac = toHourFrac(booking.endTime);
+  const startFrac = toHourFrac(booking.startTime, booking.startTime);
+  const endFrac = toHourFrac(booking.endTime, booking.startTime);
   const left = ((startFrac - HOUR_START) / (HOUR_END - HOUR_START)) * 100;
   const width = ((endFrac - startFrac) / (HOUR_END - HOUR_START)) * 100;
   const s = STATUS_MAP[booking.status] ?? STATUS_MAP.confirmed;
@@ -189,13 +212,29 @@ export default function BookingPage() {
   const [messageApi, ctx] = message.useMessage();
   const [now, setNow] = useState(dayjs());
 
+  // حالات روابط الحجز العامة
+  const [activeTab, setActiveTab] = useState("1");
+  const [links, setLinks] = useState([]);
+  const [linkLoading, setLinkLoading] = useState(false);
+  const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
+  const [linkForm] = Form.useForm();
+  const [viewLinkPlayers, setViewLinkPlayers] = useState(null);
+
   // جلب البيانات عند التحميل
   useEffect(() => {
     fetchBookings();
     fetchTeams();
+    fetchLinks();
     const timer = setInterval(() => setNow(dayjs()), 60000);
     return () => clearInterval(timer);
   }, []);
+
+  const fetchLinks = async () => {
+    setLinkLoading(true);
+    const res = await getBookingLinksAction();
+    if (res.success) setLinks(res.data);
+    setLinkLoading(false);
+  };
 
   const fetchBookings = async () => {
     setLoading(true);
@@ -212,8 +251,21 @@ export default function BookingPage() {
   // حجوزات اليوم المختار
   const dayBookings = useMemo(() => {
     const ds = selectedDate.format("YYYY-MM-DD");
+    const nextDay = selectedDate.add(1, "day").format("YYYY-MM-DD");
+
     return bookings
-      .filter((b) => dayjs(b.startTime).format("YYYY-MM-DD") === ds)
+      .filter((b) => {
+        const bStart = dayjs(b.startTime);
+        const bDate = bStart.format("YYYY-MM-DD");
+
+        // إذا بدأ الحجز في اليوم المختار
+        if (bDate === ds) return true;
+
+        // أو إذا بدأ الحجز بعد منتصف الليل ولكن قبل الساعة 3 صباحاً (تعتبر تابعة لليوم السابق)
+        if (bDate === nextDay && bStart.hour() < 3) return true;
+
+        return false;
+      })
       .sort(
         (a, b) => dayjs(a.startTime).valueOf() - dayjs(b.startTime).valueOf(),
       );
@@ -280,19 +332,18 @@ export default function BookingPage() {
 
       setSaveLoading(true);
       const date = values.bookingDate;
-      const start = values.startTime
+      let start = values.startTime
         .year(date.year())
         .month(date.month())
         .date(date.date());
-      const end = values.endTime
+      let end = values.endTime
         .year(date.year())
         .month(date.month())
         .date(date.date());
 
-      if (!end.isAfter(start)) {
-        messageApi.error("وقت الانتهاء يجب أن يكون بعد وقت البدء");
-        setSaveLoading(false);
-        return;
+      // إذا كان وقت الانتهاء أصغر من أو يساوي وقت البدء، فهذا يعني أن الحجز يعبر منتصف الليل (ليوم غد)
+      if (end.isBefore(start) || end.isSame(start)) {
+        end = end.add(1, "day");
       }
 
       const payload = {
@@ -335,7 +386,7 @@ export default function BookingPage() {
     }
   }
 
-  async function handleStatusChange(id, status) {
+  const handleStatusChange = async (id, status) => {
     const res = await updateBookingStatusAction(id, status);
     if (res.success) {
       setBookings((prev) =>
@@ -346,7 +397,43 @@ export default function BookingPage() {
     } else {
       messageApi.error(res.error);
     }
-  }
+  };
+
+  const handleCreateLink = async () => {
+    try {
+      const values = await linkForm.validateFields();
+      setSaveLoading(true);
+      const res = await createBookingLinkAction(values);
+      if (res.success) {
+        messageApi.success("تم إنشاء الرابط العام بنجاح");
+        setIsLinkModalOpen(false);
+        linkForm.resetFields();
+        fetchLinks();
+      } else {
+        messageApi.error(res.error);
+      }
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setSaveLoading(false);
+    }
+  };
+
+  const handleDeleteLink = async (id) => {
+    const res = await deleteBookingLinkAction(id);
+    if (res.success) {
+      messageApi.success("تم حذف الرابط");
+      fetchLinks();
+    } else {
+      messageApi.error(res.error);
+    }
+  };
+
+  const copyToClipboard = (id) => {
+    const url = `${window.location.origin}/publicgame/${id}`;
+    navigator.clipboard.writeText(url);
+    messageApi.success("تم نسخ الرابط إلى الحافظة");
+  };
 
   const watchTeam1 = Form.useWatch("team1", form);
 
@@ -361,937 +448,900 @@ export default function BookingPage() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          marginBottom: 24,
+          marginBottom: 16,
           flexWrap: "wrap",
           gap: 12,
         }}
       >
         <div>
           <Title level={4} style={{ margin: 0, color: "#1e293b" }}>
-            الحجوزات
+            إدارة الحجوزات
           </Title>
           <Text style={{ color: "#94a3b8", fontSize: 13 }}>
-            جدول حجوزات الملعب اليومية
+            إدارة حجوزات الفرق وروابط الحجز العامة
           </Text>
         </div>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={handleAdd}
-          style={{
-            borderRadius: 10,
-            background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
-            border: "none",
-            height: 40,
-            paddingInline: 20,
-            fontWeight: 600,
-            boxShadow: "0 4px 12px rgba(79,125,243,.3)",
-          }}
-        >
-          حجز جديد
-        </Button>
       </div>
 
-      {/* ─── إحصائيات ─── */}
-      <div
-        style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}
-      >
-        {[
+      <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        type="card"
+        className="custom-tabs"
+        items={[
           {
-            label: "إجمالي الحجوزات",
-            value: stats.total,
-            suffix: "حجز",
-            color: "#4f7df3",
-            bg: "#eef2ff",
-            icon: <CalendarOutlined />,
-          },
-          {
-            label: "الإيرادات",
-            value: stats.revenue.toLocaleString("ar-IQ"),
-            suffix: "د.ع",
-            color: "#10b981",
-            bg: "#ecfdf5",
-            icon: <DollarOutlined />,
-          },
-          {
-            label: "مؤكدة",
-            value: stats.confirmed,
-            suffix: "حجز",
-            color: "#4f7df3",
-            bg: "#eef2ff",
-            icon: <CheckOutlined />,
-          },
-          {
-            label: "ملغية",
-            value: stats.cancelled,
-            suffix: "حجز",
-            color: "#ef4444",
-            bg: "#fff1f0",
-            icon: <SwapOutlined />,
-          },
-        ].map((s, i) => (
-          <div
-            key={i}
-            style={{
-              flex: "1 1 180px",
-              background: "#fff",
-              borderRadius: 16,
-              padding: "16px 20px",
-              display: "flex",
-              alignItems: "center",
-              gap: 14,
-              boxShadow: "0 4px 12px rgba(0,0,0,.03)",
-            }}
-          >
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                background: s.bg,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: s.color,
-                fontSize: 20,
-                flexShrink: 0,
-              }}
-            >
-              {s.icon}
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <Text
-                style={{
-                  color: "#94a3b8",
-                  fontSize: 12,
-                  display: "block",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {s.label}
-              </Text>
-              <Text
-                strong
-                style={{
-                  fontSize: 20,
-                  color: "#1e293b",
-                  lineHeight: 1.2,
-                  display: "block",
-                }}
-              >
-                {s.value}
-                <span
+            key: "1",
+            label: (
+              <span>
+                <CalendarOutlined /> حجوزات الفرق
+              </span>
+            ),
+            children: (
+              <div style={{ marginTop: 10 }}>
+                {/* ─── أكشنات الحجز ─── */}
+                <div
                   style={{
-                    fontSize: 12,
-                    color: "#94a3b8",
-                    fontWeight: 400,
-                    marginRight: 4,
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    marginBottom: 20,
                   }}
-                >
-                  {s.suffix}
-                </span>
-              </Text>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* ─── منتقي التاريخ ─── */}
-      <div
-        style={{
-          background: "#fff",
-          borderRadius: 16,
-          padding: "16px 24px",
-          marginBottom: 24,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          boxShadow: "0 4px 12px rgba(0,0,0,.04)",
-          flexWrap: "wrap",
-          gap: 16,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Button
-            type="text"
-            icon={<RightOutlined />}
-            onClick={() => setSelectedDate((d) => d.subtract(1, "day"))}
-            style={{ borderRadius: 10, height: 40, width: 40 }}
-          />
-          <div style={{ textAlign: "center", minWidth: 140 }}>
-            <Text strong style={{ fontSize: 18, color: "#1e293b" }}>
-              {selectedDate.format("dddd")}
-            </Text>
-            <Text style={{ display: "block", color: "#64748b", fontSize: 13 }}>
-              {selectedDate.format("DD / MM / YYYY")}
-            </Text>
-          </div>
-          <Button
-            type="text"
-            icon={<LeftOutlined />}
-            onClick={() => setSelectedDate((d) => d.add(1, "day"))}
-            style={{ borderRadius: 10, height: 40, width: 40 }}
-          />
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {!isToday && (
-            <Button
-              size="small"
-              style={{ borderRadius: 20, fontSize: 11 }}
-              onClick={() => setSelectedDate(dayjs())}
-            >
-              العودة لليوم
-            </Button>
-          )}
-          <DatePicker
-            value={selectedDate}
-            onChange={(d) => d && setSelectedDate(d)}
-            format="DD/MM/YYYY"
-            allowClear={false}
-            style={{ borderRadius: 10, width: 160, height: 40 }}
-            placeholder="اختر تاريخاً"
-          />
-        </div>
-      </div>
-
-      <Row gutter={[20, 20]}>
-        {/* ─── Timeline + القائمة ─── */}
-        <Col xs={24} lg={16}>
-          <Card
-            bordered={false}
-            loading={loading}
-            style={{
-              borderRadius: 16,
-              boxShadow: "0 4px 12px rgba(0,0,0,.04)",
-              overflow: "hidden",
-            }}
-            bodyStyle={{ padding: 0 }}
-          >
-            <div style={{ padding: "16px 24px" }}>
-              <Text
-                strong
-                style={{ display: "block", color: "#1e293b", fontSize: 15 }}
-              >
-                <ClockCircleOutlined
-                  style={{ marginLeft: 8, color: "#4f7df3" }}
-                />
-                جدول المواعيد
-              </Text>
-            </div>
-
-            <div
-              style={{
-                overflowX: "auto",
-                borderTop: "1px solid #f1f5f9",
-                padding: "16px 0",
-              }}
-            >
-              <div style={{ minWidth: 700, padding: "0 24px" }}>
-                {/* رأس الساعات */}
-                <div style={{ display: "flex", marginBottom: 8 }}>
-                  {HOURS.map((h) => (
-                    <div key={h} style={{ flex: 1, textAlign: "center" }}>
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          color: "#94a3b8",
-                          fontWeight: 500,
-                        }}
-                      >
-                        {h < 12 ? `${h}ص` : h === 12 ? "12م" : `${h - 12}م`}
-                      </Text>
-                    </div>
-                  ))}
-                </div>
-
-                {/* شريط الـ Timeline */}
-                <div style={{ position: "relative", height: 64 }}>
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      display: "flex",
-                      borderRadius: 12,
-                      overflow: "hidden",
-                      background: "#f8fafc",
-                      border: "1px solid #f1f5f9",
-                    }}
-                  >
-                    {HOURS.map((h, i) => (
-                      <div
-                        key={h}
-                        style={{
-                          flex: 1,
-                          borderRight:
-                            i < HOURS.length - 1
-                              ? "1px dashed #e2e8f0"
-                              : "none",
-                          background:
-                            isToday && h < now.hour()
-                              ? "#f1f5f9"
-                              : "transparent",
-                        }}
-                      />
-                    ))}
-                  </div>
-
-                  {/* خط الوقت الحالي */}
-                  {isToday &&
-                    (() => {
-                      const frac = now.hour() + now.minute() / 60;
-                      if (frac < HOUR_START || frac > HOUR_END) return null;
-                      const pos =
-                        ((frac - HOUR_START) / (HOUR_END - HOUR_START)) * 100;
-                      return (
-                        <div
-                          style={{
-                            position: "absolute",
-                            right: `${pos}%`,
-                            top: -4,
-                            bottom: -4,
-                            width: 2,
-                            background: "#ef4444",
-                            zIndex: 15,
-                          }}
-                        >
-                          <div
-                            style={{
-                              position: "absolute",
-                              top: -4,
-                              right: -5,
-                              width: 12,
-                              height: 12,
-                              borderRadius: "50%",
-                              background: "#ef4444",
-                              border: "2px solid #fff",
-                              boxShadow: "0 0 8px rgba(239,68,68,.4)",
-                            }}
-                          />
-                        </div>
-                      );
-                    })()}
-
-                  {dayBookings.map((b) => (
-                    <BookingSlot
-                      key={b.id}
-                      booking={b}
-                      isSelected={detailBooking?.id === b.id}
-                      onClick={setDetailBooking}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <Divider style={{ margin: 0 }} />
-
-            {/* قائمة الحجوزات */}
-            <div style={{ padding: 24 }}>
-              {dayBookings.length === 0 ? (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={
-                    <Text style={{ color: "#94a3b8" }}>
-                      لا توجد حجوزات مسجلة
-                    </Text>
-                  }
-                  style={{ padding: "20px 0" }}
                 >
                   <Button
                     type="primary"
-                    ghost
                     icon={<PlusOutlined />}
                     onClick={handleAdd}
-                    style={{ borderRadius: 10 }}
-                  >
-                    أضف حجزاً
-                  </Button>
-                </Empty>
-              ) : (
-                <div
-                  style={{ display: "flex", flexDirection: "column", gap: 10 }}
-                >
-                  {dayBookings.map((b, i) => {
-                    const s = STATUS_MAP[b.status] ?? STATUS_MAP.confirmed;
-                    const isActive = detailBooking?.id === b.id;
-                    return (
-                      <div
-                        key={b.id}
-                        onClick={() => setDetailBooking(isActive ? null : b)}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 12,
-                          padding: "14px 18px",
-                          borderRadius: 14,
-                          background: isActive ? s.bg : "#fcfdfe",
-                          border: `1.5px solid ${isActive ? s.color : "#f1f5f9"}`,
-                          cursor: "pointer",
-                          transition: "all .2s",
-                          flexWrap: "wrap",
-                          boxShadow: isActive
-                            ? "0 4px 12px rgba(0,0,0,.05)"
-                            : "none",
-                        }}
-                      >
-                        <Text
-                          style={{
-                            color: "#94a3b8",
-                            fontSize: 13,
-                            fontWeight: 700,
-                            minWidth: 20,
-                          }}
-                        >
-                          {i + 1}
-                        </Text>
-
-                        {/* الفريقان */}
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 10,
-                            flex: 1,
-                            minWidth: 240,
-                          }}
-                        >
-                          <Avatar
-                            size={34}
-                            style={{
-                              background: s.color,
-                              fontWeight: 700,
-                              fontSize: 14,
-                            }}
-                          >
-                            {b.team1?.[0]}
-                          </Avatar>
-                          <Text
-                            strong
-                            style={{ fontSize: 14, color: "#1e293b" }}
-                          >
-                            {b.team1}
-                          </Text>
-                          <div
-                            style={{
-                              padding: "2px 8px",
-                              background: "#f1f5f9",
-                              borderRadius: 10,
-                              fontSize: 11,
-                              color: "#94a3b8",
-                              fontWeight: 800,
-                            }}
-                          >
-                            VS
-                          </div>
-                          <Text
-                            strong
-                            style={{ fontSize: 14, color: "#1e293b" }}
-                          >
-                            {b.team2 || "فريق خارجي"}
-                          </Text>
-                          <Avatar
-                            size={34}
-                            style={{
-                              background: "#7c5cbf",
-                              fontWeight: 700,
-                              fontSize: 14,
-                            }}
-                          >
-                            {b.team2?.[0] || "?"}
-                          </Avatar>
-                        </div>
-
-                        <div
-                          style={{
-                            display: "flex",
-                            gap: 16,
-                            alignItems: "center",
-                          }}
-                        >
-                          <Text style={{ color: "#64748b", fontSize: 13 }}>
-                            <ClockCircleOutlined style={{ marginLeft: 6 }} />
-                            {fmtTime(b.startTime)} – {fmtTime(b.endTime)}
-                          </Text>
-                          <Text
-                            strong
-                            style={{ color: "#10b981", fontSize: 14 }}
-                          >
-                            {b.totalPrice.toLocaleString("ar-IQ")} د.ع
-                          </Text>
-                          <Tag
-                            style={{
-                              background: s.bg,
-                              color: s.color,
-                              border: `1px solid ${s.border}`,
-                              borderRadius: 20,
-                              fontSize: 12,
-                              margin: 0,
-                            }}
-                          >
-                            {s.label}
-                          </Tag>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </Card>
-        </Col>
-
-        {/* ─── بانل التفاصيل ─── */}
-        <Col xs={24} lg={8}>
-          <div style={{ position: "sticky", top: 20 }}>
-            {detailBooking ? (
-              (() => {
-                const s =
-                  STATUS_MAP[detailBooking.status] ?? STATUS_MAP.confirmed;
-                return (
-                  <div
                     style={{
-                      background: "#fff",
-                      borderRadius: 18,
-                      padding: 24,
-                      boxShadow: "0 6px 20px rgba(0,0,0,.06)",
-                      border: "1px solid #f1f5f9",
+                      borderRadius: 10,
+                      background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
+                      border: "none",
+                      height: 40,
+                      paddingInline: 20,
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(79,125,243,.3)",
                     }}
                   >
+                    حجز جديد للفرق
+                  </Button>
+                </div>
+
+                {/* ─── إحصائيات ─── */}
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 12,
+                    marginBottom: 20,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  {[
+                    {
+                      label: "إجمالي الحجوزات",
+                      value: stats.total,
+                      suffix: "حجز",
+                      color: "#4f7df3",
+                      bg: "#eef2ff",
+                      icon: <CalendarOutlined />,
+                    },
+                    {
+                      label: "الإيرادات",
+                      value: stats.revenue.toLocaleString("ar-IQ"),
+                      suffix: "د.ع",
+                      color: "#10b981",
+                      bg: "#ecfdf5",
+                      icon: <DollarOutlined />,
+                    },
+                    {
+                      label: "مؤكدة",
+                      value: stats.confirmed,
+                      suffix: "حجز",
+                      color: "#4f7df3",
+                      bg: "#eef2ff",
+                      icon: <CheckOutlined />,
+                    },
+                    {
+                      label: "ملغية",
+                      value: stats.cancelled,
+                      suffix: "حجز",
+                      color: "#ef4444",
+                      bg: "#fff1f0",
+                      icon: <SwapOutlined />,
+                    },
+                  ].map((s, i) => (
                     <div
+                      key={i}
                       style={{
+                        flex: "1 1 180px",
+                        background: "#fff",
+                        borderRadius: 16,
+                        padding: "16px 20px",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "center",
-                        gap: 12,
-                        marginBottom: 20,
+                        gap: 14,
+                        boxShadow: "0 4px 12px rgba(0,0,0,.03)",
                       }}
                     >
-                      <div style={{ textAlign: "center" }}>
-                        <Avatar
-                          size={54}
-                          style={{
-                            background: "#4f7df3",
-                            fontSize: 24,
-                            fontWeight: 700,
-                            marginBottom: 6,
-                          }}
-                        >
-                          {detailBooking.team1?.[0]}
-                        </Avatar>
-                        <Text strong style={{ display: "block", fontSize: 14 }}>
-                          {detailBooking.team1}
-                        </Text>
-                      </div>
                       <div
                         style={{
-                          border: "1px solid #f1f5f9",
-                          height: 40,
-                          width: 40,
-                          borderRadius: "50%",
+                          width: 44,
+                          height: 44,
+                          borderRadius: 12,
+                          background: s.bg,
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          background: "#f8fafc",
-                          color: "#94a3b8",
-                          fontWeight: 800,
-                          fontSize: 12,
+                          color: s.color,
+                          fontSize: 20,
+                          flexShrink: 0,
                         }}
                       >
-                        ضد
+                        {s.icon}
                       </div>
-                      <div style={{ textAlign: "center" }}>
-                        <Avatar
-                          size={54}
-                          style={{
-                            background: "#7c5cbf",
-                            fontSize: 24,
-                            fontWeight: 700,
-                            marginBottom: 6,
-                          }}
-                        >
-                          {detailBooking.team2?.[0] || "?"}
-                        </Avatar>
-                        <Text strong style={{ display: "block", fontSize: 14 }}>
-                          {detailBooking.team2 || "فريق خارجي"}
-                        </Text>
-                      </div>
-                    </div>
-
-                    <Divider style={{ margin: "16px 0" }} />
-
-                    {[
-                      {
-                        icon: <CalendarOutlined />,
-                        label: "تاريخ الحجز",
-                        value: dayjs(detailBooking.startTime).format(
-                          "dddd، DD MMMM YYYY",
-                        ),
-                      },
-                      {
-                        icon: <ClockCircleOutlined />,
-                        label: "الوقت",
-                        value: `${fmtTime(detailBooking.startTime)} – ${fmtTime(detailBooking.endTime)}`,
-                      },
-                      {
-                        icon: <PhoneOutlined />,
-                        label: "رقم التواصل",
-                        value: detailBooking.phone || "—",
-                      },
-                      {
-                        icon: <DollarOutlined />,
-                        label: "السعر المتفق عليه",
-                        value: `${detailBooking.totalPrice.toLocaleString("ar-IQ")} د.ع`,
-                      },
-                    ].map((row, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 12,
-                          marginBottom: 16,
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: 36,
-                            height: 36,
-                            borderRadius: 10,
-                            background: "#f8fafc",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "#4f7df3",
-                            border: "1px solid #f1f5f9",
-                          }}
-                        >
-                          {row.icon}
-                        </div>
-                        <div>
-                          <Text
-                            style={{
-                              color: "#94a3b8",
-                              fontSize: 11,
-                              display: "block",
-                              marginBottom: 1,
-                            }}
-                          >
-                            {row.label}
-                          </Text>
-                          <Text
-                            strong
-                            style={{ fontSize: 14, color: "#1e293b" }}
-                          >
-                            {row.value}
-                          </Text>
-                        </div>
-                      </div>
-                    ))}
-
-                    {detailBooking.note && (
-                      <div
-                        style={{
-                          background: "#fffbeb",
-                          borderRadius: 12,
-                          padding: "12px 16px",
-                          marginBottom: 20,
-                          border: "1px solid #fef3c7",
-                        }}
-                      >
+                      <div>
                         <Text
                           style={{
-                            color: "#92400e",
-                            fontSize: 13,
-                            lineHeight: 1.5,
+                            color: "#94a3b8",
+                            fontSize: 12,
+                            display: "block",
                           }}
                         >
-                          📝 {detailBooking.note}
+                          {s.label}
+                        </Text>
+                        <Text strong style={{ fontSize: 20, color: "#1e293b" }}>
+                          {s.value}
+                          <span
+                            style={{
+                              fontSize: 12,
+                              color: "#94a3b8",
+                              fontWeight: 400,
+                              marginRight: 4,
+                            }}
+                          >
+                            {s.suffix}
+                          </span>
                         </Text>
                       </div>
-                    )}
-
-                    <Divider style={{ margin: "16px 0" }} />
-                    <Text
-                      style={{
-                        color: "#64748b",
-                        fontSize: 12,
-                        display: "block",
-                        marginBottom: 10,
-                      }}
-                    >
-                      تحويل حالة الحجز:
-                    </Text>
-                    <div style={{ display: "flex", gap: 6, marginBottom: 20 }}>
-                      {Object.entries(STATUS_MAP).map(([key, sv]) => (
-                        <Button
-                          key={key}
-                          size="small"
-                          onClick={() =>
-                            handleStatusChange(detailBooking.id, key)
-                          }
-                          style={{
-                            borderRadius: 20,
-                            border: `1.5px solid ${detailBooking.status === key ? sv.color : "#f1f5f9"}`,
-                            background:
-                              detailBooking.status === key ? sv.bg : "#fff",
-                            color:
-                              detailBooking.status === key
-                                ? sv.color
-                                : "#64748b",
-                            fontWeight:
-                              detailBooking.status === key ? 700 : 500,
-                            height: 32,
-                            paddingInline: 14,
-                          }}
-                        >
-                          {sv.label}
-                        </Button>
-                      ))}
                     </div>
+                  ))}
+                </div>
 
-                    <div style={{ display: "flex", gap: 10 }}>
-                      <Button
-                        block
-                        icon={<EditOutlined />}
-                        onClick={() => handleEdit(detailBooking)}
+                {/* ─── منتقي التاريخ ─── */}
+                <div
+                  style={{
+                    background: "#fff",
+                    borderRadius: 16,
+                    padding: "16px 24px",
+                    marginBottom: 24,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    boxShadow: "0 4px 12px rgba(0,0,0,.04)",
+                    flexWrap: "wrap",
+                    gap: 16,
+                  }}
+                >
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: 12 }}
+                  >
+                    <Button
+                      type="text"
+                      icon={<RightOutlined />}
+                      onClick={() =>
+                        setSelectedDate((d) => d.subtract(1, "day"))
+                      }
+                    />
+                    <div style={{ textAlign: "center", minWidth: 140 }}>
+                      <Text strong style={{ fontSize: 18 }}>
+                        {selectedDate.format("dddd")}
+                      </Text>
+                      <Text
                         style={{
-                          borderRadius: 12,
-                          borderColor: "#4f7df3",
-                          color: "#4f7df3",
-                          height: 42,
-                          fontWeight: 600,
+                          display: "block",
+                          color: "#64748b",
+                          fontSize: 13,
                         }}
                       >
-                        تعديل
-                      </Button>
-                      <Popconfirm
-                        title="حذف الحجز نهائياً"
-                        description="لا يمكن التراجع عن هذه الخطوة"
-                        okText="نعم، حذف"
-                        cancelText="إلغاء"
-                        okButtonProps={{
-                          danger: true,
-                          style: { borderRadius: 8 },
+                        {selectedDate.format("DD / MM / YYYY")}
+                      </Text>
+                    </div>
+                    <Button
+                      type="text"
+                      icon={<LeftOutlined />}
+                      onClick={() => setSelectedDate((d) => d.add(1, "day"))}
+                    />
+                  </div>
+                  <DatePicker
+                    value={selectedDate}
+                    onChange={(d) => d && setSelectedDate(d)}
+                    format="DD/MM/YYYY"
+                    allowClear={false}
+                    style={{ borderRadius: 10, width: 160 }}
+                  />
+                </div>
+
+                <Row gutter={[20, 20]}>
+                  <Col xs={24} lg={16}>
+                    <Card
+                      bordered={false}
+                      loading={loading}
+                      style={{
+                        borderRadius: 16,
+                        boxShadow: "0 4px 12px rgba(0,0,0,.04)",
+                      }}
+                      bodyStyle={{ padding: 0 }}
+                    >
+                      <div
+                        style={{
+                          padding: "16px 24px",
+                          borderBottom: "1px solid #f1f5f9",
                         }}
-                        onConfirm={() => handleDelete(detailBooking.id)}
                       >
-                        <Button
-                          danger
-                          block
-                          icon={<DeleteOutlined />}
+                        <Text strong>
+                          <ClockCircleOutlined
+                            style={{ marginLeft: 8, color: "#4f7df3" }}
+                          />
+                          جدول المواعيد
+                        </Text>
+                      </div>
+                      <div style={{ overflowX: "auto", padding: "16px 0" }}>
+                        <div style={{ minWidth: 700, padding: "0 24px" }}>
+                          <div style={{ display: "flex", marginBottom: 8 }}>
+                            {HOURS.map((h) => (
+                              <div
+                                key={h}
+                                style={{ flex: 1, textAlign: "center" }}
+                              >
+                                <Text
+                                  style={{ fontSize: 12, color: "#94a3b8" }}
+                                >
+                                  {h < 12
+                                    ? `${h}ص`
+                                    : h === 12
+                                      ? "12م"
+                                      : h < 24
+                                        ? `${h - 12}م`
+                                        : h === 24
+                                          ? "12ص"
+                                          : `${h - 24}ص`}
+                                </Text>
+                              </div>
+                            ))}
+                          </div>
+                          <div style={{ position: "relative", height: 64 }}>
+                            <div
+                              style={{
+                                position: "absolute",
+                                inset: 0,
+                                display: "flex",
+                                borderRadius: 12,
+                                overflow: "hidden",
+                                background: "#f8fafc",
+                                border: "1px solid #f1f5f9",
+                              }}
+                            >
+                              {HOURS.map((h, i) => (
+                                <div
+                                  key={h}
+                                  style={{
+                                    flex: 1,
+                                    borderRight:
+                                      i < HOURS.length - 1
+                                        ? "1px dashed #e2e8f0"
+                                        : "none",
+                                  }}
+                                />
+                              ))}
+                            </div>
+                            {dayBookings.map((b) => (
+                              <BookingSlot
+                                key={b.id}
+                                booking={b}
+                                isSelected={detailBooking?.id === b.id}
+                                onClick={setDetailBooking}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <Divider style={{ margin: 0 }} />
+                      <div style={{ padding: 24 }}>
+                        {dayBookings.length === 0 ? (
+                          <Empty description="لا توجد حجوزات" />
+                        ) : (
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 10,
+                            }}
+                          >
+                            {dayBookings.map((b, i) => {
+                              const s =
+                                STATUS_MAP[b.status] ?? STATUS_MAP.confirmed;
+                              const isActive = detailBooking?.id === b.id;
+                              return (
+                                <div
+                                  key={b.id}
+                                  onClick={() =>
+                                    setDetailBooking(isActive ? null : b)
+                                  }
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 12,
+                                    padding: "14px 18px",
+                                    borderRadius: 14,
+                                    background: isActive ? s.bg : "#fcfdfe",
+                                    border: `1.5px solid ${isActive ? s.color : "#f1f5f9"}`,
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Text
+                                    style={{
+                                      color: "#94a3b8",
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    {i + 1}
+                                  </Text>
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: 10,
+                                      flex: 1,
+                                    }}
+                                  >
+                                    <Avatar
+                                      size={34}
+                                      style={{ background: s.color }}
+                                    >
+                                      {b.team1?.[0]}
+                                    </Avatar>
+                                    <Text strong>{b.team1}</Text>
+                                    <Tag>VS</Tag>
+                                    <Text strong>
+                                      {b.team2 || "فريق خارجي"}
+                                    </Text>
+                                  </div>
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      gap: 16,
+                                      alignItems: "center",
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 13 }}>
+                                      <ClockCircleOutlined />{" "}
+                                      {fmtTime(b.startTime)} -{" "}
+                                      {fmtTime(b.endTime)}
+                                    </Text>
+                                    <Tag color={s.color}>{s.label}</Tag>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </Card>
+                  </Col>
+                  <Col xs={24} lg={8}>
+                    {detailBooking ? (
+                      <div
+                        style={{
+                          background: "#fff",
+                          borderRadius: 18,
+                          padding: 24,
+                          boxShadow: "0 6px 20px rgba(0,0,0,.06)",
+                        }}
+                      >
+                        <Title level={5}>تفاصيل الحجز</Title>
+                        <Divider style={{ margin: "12px 0" }} />
+                        <Text
+                          strong
+                          style={{ display: "block", marginBottom: 8 }}
+                        >
+                          {detailBooking.team1} VS{" "}
+                          {detailBooking.team2 || "فريق خارجي"}
+                        </Text>
+                        <Text style={{ color: "#64748b", display: "block" }}>
+                          {fmtTime(detailBooking.startTime)} -{" "}
+                          {fmtTime(detailBooking.endTime)}
+                        </Text>
+                        <Text style={{ display: "block", marginTop: 12 }}>
+                          السعر: {detailBooking.totalPrice.toLocaleString()} د.ع
+                        </Text>
+                        <Divider style={{ margin: "16px 0" }} />
+                        <div style={{ display: "flex", gap: 10 }}>
+                          <Button
+                            block
+                            onClick={() => handleEdit(detailBooking)}
+                          >
+                            تعديل
+                          </Button>
+                          <Popconfirm
+                            title="حذف الحجز؟"
+                            onConfirm={() => handleDelete(detailBooking.id)}
+                          >
+                            <Button danger block>
+                              حذف
+                            </Button>
+                          </Popconfirm>
+                        </div>
+                      </div>
+                    ) : (
+                      <Card style={{ textAlign: "center", borderRadius: 18 }}>
+                        <Text style={{ color: "#94a3b8" }}>
+                          اختر حجزاً لعرض التفاصيل
+                        </Text>
+                      </Card>
+                    )}
+                  </Col>
+                </Row>
+              </div>
+            ),
+          },
+          {
+            key: "2",
+            label: (
+              <span>
+                <GlobalOutlined /> روابط الحجز العامة
+              </span>
+            ),
+            children: (
+              <div style={{ marginTop: 16 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 24,
+                  }}
+                >
+                  <div>
+                    <Title level={5} style={{ margin: 0 }}>
+                      روابط المباريات المفتوحة
+                    </Title>
+                    <Text style={{ color: "#94a3b8", fontSize: 13 }}>
+                      شارك هذه الروابط ليتمكن اللاعبون من التسجيل بشكل فردي
+                    </Text>
+                  </div>
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => {
+                      linkForm.resetFields();
+                      linkForm.setFieldsValue({
+                        questions: [
+                          {
+                            label: "الاسم الثلاثي",
+                            type: "text",
+                            required: true,
+                          },
+                          {
+                            label: "رقم الواتساب",
+                            type: "text",
+                            required: true,
+                          },
+                          { label: "العمر", type: "number", required: true },
+                          {
+                            label: "كم شخص تحجز؟",
+                            type: "number",
+                            required: true,
+                          },
+                        ],
+                      });
+                      setIsLinkModalOpen(true);
+                    }}
+                    style={{
+                      borderRadius: 10,
+                      background: "#10b981",
+                      border: "none",
+                    }}
+                  >
+                    إنشاء رابط جديد
+                  </Button>
+                </div>
+
+                {linkLoading ? (
+                  <Card loading style={{ borderRadius: 16 }} />
+                ) : links.length === 0 ? (
+                  <Empty description="لا توجد روابط حجز عامة حالياً" />
+                ) : (
+                  <Row gutter={[20, 20]}>
+                    {links.map((link) => (
+                      <Col xs={24} md={12} key={link.id}>
+                        <Card
+                          bordered={false}
                           style={{
-                            borderRadius: 12,
-                            height: 42,
-                            fontWeight: 600,
+                            borderRadius: 18,
+                            boxShadow: "0 4px 12px rgba(0,0,0,.04)",
                           }}
                         >
-                          حذف
-                        </Button>
-                      </Popconfirm>
-                    </div>
-                  </div>
-                );
-              })()
-            ) : (
-              <div
-                style={{
-                  background: "#fff",
-                  borderRadius: 18,
-                  padding: "48px 24px",
-                  boxShadow: "0 4px 12px rgba(0,0,0,.04)",
-                  textAlign: "center",
-                  border: "1.5px dashed #e2e8f0",
-                }}
-              >
-                <CalendarOutlined
-                  style={{ fontSize: 48, color: "#dbeafe", marginBottom: 16 }}
-                />
-                <Title level={5} style={{ margin: 0, color: "#94a3b8" }}>
-                  تفاصيل الحجز
-                </Title>
-                <Text style={{ color: "#cbd5e1", fontSize: 13 }}>
-                  اختر أي حجز من القائمة المجاورة لعرض كافة تفاصيله وإجراء
-                  التعديلات
-                </Text>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              marginBottom: 12,
+                            }}
+                          >
+                            <Text strong style={{ fontSize: 16 }}>
+                              {link.title}
+                            </Text>
+                            <Tag color="cyan">
+                              {link.price.toLocaleString()} د.ع / شخص
+                            </Tag>
+                          </div>
+                          <div style={{ marginBottom: 16 }}>
+                            <Text
+                              style={{
+                                display: "block",
+                                color: "#64748b",
+                                fontSize: 13,
+                              }}
+                            >
+                              <CalendarOutlined />{" "}
+                              {dayjs(link.matchTime).format(
+                                "dddd، DD MMMM YYYY - h:mm a",
+                              )}
+                            </Text>
+                            <Link
+                              href={link.location}
+                              target="_blank"
+                              style={{
+                                display: "block",
+                                color: "#10b981",
+                                fontSize: 13,
+                              }}
+                            >
+                              <GlobalOutlined /> رابط الموقع
+                            </Link>
+                          </div>
+                          <div
+                            style={{
+                              background: "#f8fafc",
+                              borderRadius: 12,
+                              padding: 12,
+                              marginBottom: 20,
+                              display: "flex",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <Text>
+                              المسجلين:
+                              <Text strong color="#4f7df3">
+                                {link.players?.reduce(
+                                  (sum, p) =>
+                                    sum + (parseInt(p["كم شخص تحجز؟"]) || 1),
+                                  0,
+                                ) || 0}{" "}
+                                / {link.maxPlayers}
+                              </Text>
+                            </Text>
+                            <Link href={`/booking/${link.id}`}>
+                              <Button size="small" type="link">
+                                عرض القائمة
+                              </Button>
+                            </Link>
+                          </div>
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <Button
+                              block
+                              type="primary"
+                              icon={<CopyOutlined />}
+                              onClick={() => copyToClipboard(link.id)}
+                              style={{ borderRadius: 10 }}
+                            >
+                              نسخ الرابط
+                            </Button>
+                            <Popconfirm
+                              title="حذف الرابط؟"
+                              onConfirm={() => handleDeleteLink(link.id)}
+                            >
+                              <Button
+                                danger
+                                icon={<DeleteOutlined />}
+                                style={{ borderRadius: 10 }}
+                              />
+                            </Popconfirm>
+                          </div>
+                        </Card>
+                      </Col>
+                    ))}
+                  </Row>
+                )}
               </div>
-            )}
-          </div>
-        </Col>
-      </Row>
+            ),
+          },
+        ]}
+      />
 
-      {/* ─── Modal الإضافة / التعديل ─── */}
+      {/* ─── Modal إدارة الحجز (فرق) ─── */}
       <Modal
-        title={
-          <Title level={5} style={{ margin: 0 }}>
-            {editingBooking ? "تعديل بيانات الحجز" : "تسجيل حجز جديد"}
-          </Title>
-        }
+        title={editingBooking ? "تعديل حجز" : "حجز جديد"}
         open={isModalOpen}
         onOk={handleSave}
         onCancel={() => setIsModalOpen(false)}
-        okText={editingBooking ? "حفظ التغييرات" : "تأكيد الحجز"}
-        cancelText="إلغاء"
         confirmLoading={saveLoading}
-        okButtonProps={{
-          style: {
-            background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
-            border: "none",
-            borderRadius: 10,
-            height: 40,
-            fontWeight: 600,
-          },
-        }}
-        cancelButtonProps={{ style: { borderRadius: 10, height: 40 } }}
-        centered
-        width={520}
         destroyOnClose
       >
-        <Form
-          form={form}
-          layout="vertical"
-          style={{ marginTop: 16 }}
-          requiredMark={false}
-        >
+        <Form form={form} layout="vertical">
           <Form.Item
             name="bookingDate"
-            label={<Text strong>التاريخ</Text>}
-            rules={[{ required: true, message: "يرجى تحديد التاريخ" }]}
+            label="التاريخ"
+            rules={[{ required: true }]}
           >
-            <DatePicker
-              format="dddd، DD MMMM YYYY"
-              style={{ width: "100%", borderRadius: 10, height: 40 }}
-              allowClear={false}
-            />
+            <DatePicker style={{ width: "100%" }} />
           </Form.Item>
-
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item
                 name="startTime"
-                label={<Text strong>وقت البدء</Text>}
+                label="من"
                 rules={[{ required: true }]}
               >
-                <TimePicker
-                  format="h:mm a"
-                  style={{ width: "100%", borderRadius: 10, height: 40 }}
-                  minuteStep={30}
-                  needConfirm={false}
-                />
+                <TimePicker style={{ width: "100%" }} format="h:mm a" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="endTime"
-                label={<Text strong>وقت الانتهاء</Text>}
+                label="إلى"
                 rules={[{ required: true }]}
               >
-                <TimePicker
-                  format="h:mm a"
-                  style={{ width: "100%", borderRadius: 10, height: 40 }}
-                  minuteStep={30}
-                  needConfirm={false}
-                />
+                <TimePicker style={{ width: "100%" }} format="h:mm a" />
               </Form.Item>
             </Col>
           </Row>
-
-          <div
-            style={{
-              background: "#f8fafc",
-              borderRadius: 14,
-              padding: 16,
-              marginBottom: 16,
-              border: "1px solid #f1f5f9",
-            }}
-          >
-            <Row gutter={12}>
-              <Col span={11}>
-                <Form.Item
-                  name="team1"
-                  label={
-                    <Text strong style={{ fontSize: 12 }}>
-                      الفريق المتحدي (1)
-                    </Text>
-                  }
-                  rules={[{ required: true }]}
-                  style={{ marginBottom: 0 }}
-                >
-                  <Select
-                    placeholder="اختر الفريق"
-                    showSearch
-                    style={{ borderRadius: 8 }}
-                    options={teamOptions}
-                  />
-                </Form.Item>
-              </Col>
-              <Col
-                span={2}
-                style={{
-                  display: "flex",
-                  alignItems: "flex-end",
-                  justifyContent: "center",
-                  paddingBottom: 6,
-                }}
-              >
-                <SwapOutlined style={{ color: "#cbd5e1" }} />
-              </Col>
-              <Col span={11}>
-                <Form.Item
-                  name="team2"
-                  label={
-                    <Text strong style={{ fontSize: 12 }}>
-                      الفريق المنافس (2)
-                    </Text>
-                  }
-                  rules={[{ required: true }]}
-                  style={{ marginBottom: 0 }}
-                >
-                  <Select
-                    placeholder="اختر الفريق"
-                    showSearch
-                    style={{ borderRadius: 8 }}
-                    options={teamOptions}
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
-          </div>
-
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item
-                name="phone"
-                label={<Text strong>رقم هاتف الفريق</Text>}
+                name="team1"
+                label="فريق 1"
+                rules={[{ required: true }]}
               >
-                <Input
-                  prefix={<PhoneOutlined style={{ color: "#94a3b8" }} />}
-                  placeholder="07XXXXXXXXX"
-                  style={{ borderRadius: 10, height: 40 }}
-                />
+                <Select options={teamOptions} showSearch />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
-                name="totalPrice"
-                label={<Text strong>سعر الحجز (د.ع)</Text>}
+                name="team2"
+                label="فريق 2"
                 rules={[{ required: true }]}
               >
-                <InputNumber
-                  style={{ width: "100%", borderRadius: 10, height: 40 }}
-                  min={0}
-                />
+                <Select options={teamOptions} showSearch />
               </Form.Item>
             </Col>
           </Row>
-
-          <Form.Item name="note" label={<Text strong>ملاحظات إضافية</Text>}>
-            <Input.TextArea
-              rows={2}
-              placeholder="مثال: دفع عربون 5 آلاف..."
-              style={{ borderRadius: 10 }}
-            />
+          <Form.Item
+            name="totalPrice"
+            label="السعر"
+            rules={[{ required: true }]}
+          >
+            <InputNumber style={{ width: "100%" }} />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* ─── Modal إنشاء رابط عام ─── */}
+      <Modal
+        title="إنشاء رابط حجز عام"
+        open={isLinkModalOpen}
+        onOk={handleCreateLink}
+        onCancel={() => setIsLinkModalOpen(false)}
+        confirmLoading={saveLoading}
+        okText="إنشاء الرابط"
+        cancelText="إلغاء"
+        centered
+        destroyOnClose
+      >
+        <Form form={linkForm} layout="vertical">
+          <Form.Item
+            name="title"
+            label="عنوان المباراة"
+            rules={[{ required: true }]}
+          >
+            <Input placeholder="مثل: كلاسيكو السبت" />
+          </Form.Item>
+          <Form.Item
+            name="matchTime"
+            label="وقت المباراة"
+            rules={[{ required: true }]}
+          >
+            <DatePicker
+              showTime
+              style={{ width: "100%" }}
+              format="YYYY-MM-DD HH:mm"
+            />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="price" label="السعر للشخص" initialValue={10000}>
+                <InputNumber style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="maxPlayers"
+                label="عدد اللاعبين الكلي"
+                initialValue={26}
+              >
+                <InputNumber style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item
+            rules={[{ required: true }]}
+            name="location"
+            label="الموقع"
+          >
+            <Input placeholder="رابط موقع الملعب" />
+          </Form.Item>
+          <Form.Item name="description" label="وصف">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+
+          <Divider dashed>الأسئلة الإضافية</Divider>
+          <Form.List name="questions">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map(({ key, name, ...restField }) => (
+                  <div
+                    key={key}
+                    style={{
+                      background: "#f8fafc",
+                      padding: "20px 16px 4px 16px",
+                      borderRadius: 12,
+                      marginBottom: 16,
+                      position: "relative",
+                      border: "1px solid #e2e8f0",
+                    }}
+                  >
+                    {linkForm.getFieldValue(["questions", name, "label"]) !==
+                      "كم شخص تحجز؟" && (
+                      <Button
+                        type="text"
+                        danger
+                        icon={<MinusCircleOutlined />}
+                        onClick={() => remove(name)}
+                        style={{ position: "absolute", top: 8, left: 8 }}
+                      />
+                    )}
+                    <Row gutter={12}>
+                      <Col span={12}>
+                        <Form.Item
+                          {...restField}
+                          name={[name, "label"]}
+                          label="عنوان السؤال"
+                          rules={[{ required: true, message: "مطلوب" }]}
+                        >
+                          <Input placeholder="مثل: هل تعاني من أي إصابات؟" />
+                        </Form.Item>
+                      </Col>
+                      <Col span={8}>
+                        <Form.Item
+                          {...restField}
+                          name={[name, "type"]}
+                          label="نوع الإجابة"
+                          rules={[{ required: true, message: "مطلوب" }]}
+                        >
+                          <Select>
+                            <Select.Option value="text">نص قصير</Select.Option>
+                            <Select.Option value="number">رقم</Select.Option>
+                            <Select.Option value="select">
+                              قائمة منسدلة (Select)
+                            </Select.Option>
+                            <Select.Option value="radio">
+                              خيارات واحدة (Radio)
+                            </Select.Option>
+                          </Select>
+                        </Form.Item>
+                      </Col>
+                      <Col span={4}>
+                        <Form.Item
+                          {...restField}
+                          name={[name, "required"]}
+                          label="مطلوب؟"
+                          valuePropName="checked"
+                          initialValue={true}
+                        >
+                          <Select>
+                            <Select.Option value={true}>نعم</Select.Option>
+                            <Select.Option value={false}>
+                              لا (اختياري)
+                            </Select.Option>
+                          </Select>
+                        </Form.Item>
+                      </Col>
+                    </Row>
+
+                    <Form.Item
+                      noStyle
+                      shouldUpdate={(prevValues, currentValues) =>
+                        prevValues.questions?.[name]?.type !==
+                        currentValues.questions?.[name]?.type
+                      }
+                    >
+                      {() => {
+                        const type = linkForm.getFieldValue([
+                          "questions",
+                          name,
+                          "type",
+                        ]);
+                        if (type === "select" || type === "radio") {
+                          return (
+                            <Form.Item
+                              {...restField}
+                              name={[name, "options"]}
+                              label="الخيارات (افصل بينها بفاصلة ,)"
+                              rules={[
+                                { required: true, message: "أدخل الخيارات" },
+                              ]}
+                            >
+                              <Input placeholder="مثل: نعم, لا, ربما" />
+                            </Form.Item>
+                          );
+                        }
+                        return null;
+                      }}
+                    </Form.Item>
+                  </div>
+                ))}
+                <Form.Item>
+                  <Button
+                    type="dashed"
+                    onClick={() => add({ type: "text" })}
+                    block
+                    icon={<PlusOutlined />}
+                  >
+                    إضافة سؤال جديد
+                  </Button>
+                </Form.Item>
+              </>
+            )}
+          </Form.List>
+        </Form>
+      </Modal>
+
+      {/* ─── Modal عرض اللاعبين المسجلين ─── */}
+      <Modal
+        title={`اللاعبون المسجلون - ${viewLinkPlayers?.title}`}
+        open={!!viewLinkPlayers}
+        onCancel={() => setViewLinkPlayers(null)}
+        footer={null}
+        width={600}
+      >
+        <div style={{ maxHeight: 400, overflowY: "auto" }}>
+          {viewLinkPlayers?.players?.length === 0 ? (
+            <Empty description="لا يوجد مسجلون بعد" />
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {viewLinkPlayers?.players?.map((p, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    padding: 12,
+                    background: "#f8fafc",
+                    borderRadius: 10,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <div>
+                    <Text strong>{p.name}</Text>{" "}
+                    {p.age && <Text type="secondary">({p.age} سنة)</Text>}
+                    <div style={{ fontSize: 12, color: "#64748b" }}>
+                      رقم: {p.phone} | المركز:{" "}
+                      {p.role === "gk" ? "حارس" : "لاعب"}
+                    </div>
+                  </div>
+                  <Tag color="blue">{p.count} أشخاص</Tag>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Modal>
     </>
   );
