@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 
 /**
  * جلب بيانات المالك الحالي
@@ -88,5 +89,19 @@ export async function updatePasswordAction(values) {
         return { success: true };
     } catch (error) {
         return { success: false, error: "فشل تحديث كلمة المرور" };
+    }
+}
+
+/**
+ * تسجيل الخروج
+ */
+export async function logoutAction() {
+    try {
+        const cookieStore = await cookies();
+        cookieStore.delete("auth_token");
+        return { success: true };
+    } catch (error) {
+        console.error("logout error:", error);
+        return { success: false };
     }
 }

@@ -30,6 +30,7 @@ import {
 import { getDashboardStatsAction } from "./action";
 import { useEffect, useState } from "react";
 import dayjs from "dayjs";
+// import { createAdminManual } from "@/lib/spam";
 
 const { Title, Text } = Typography;
 
@@ -40,16 +41,6 @@ const columns = [
     key: "teams",
     render: (_, record) => (
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Avatar
-          size={28}
-          style={{
-            background: "linear-gradient(135deg, #4f7df3, #7c5cbf)",
-            flexShrink: 0,
-            fontSize: 12,
-          }}
-        >
-          {record.team1?.[0] || "?"}
-        </Avatar>
         <Text strong style={{ fontSize: 13 }}>
           {record.team1}
         </Text>
@@ -57,21 +48,11 @@ const columns = [
           {record.team2 === "فريق خارجي" ? "" : "ضد"}
         </Text>
         {record.team2 !== "فريق خارجي" && (
-            <>
-                <Text strong style={{ fontSize: 13 }}>
-                    {record.team2}
-                </Text>
-                <Avatar
-                    size={28}
-                    style={{
-                        background: "linear-gradient(135deg, #7c5cbf, #4f7df3)",
-                        flexShrink: 0,
-                        fontSize: 12,
-                    }}
-                >
-                    {record.team2?.[0]}
-                </Avatar>
-            </>
+          <>
+            <Text strong style={{ fontSize: 13 }}>
+              {record.team2}
+            </Text>
+          </>
         )}
       </div>
     ),
@@ -102,7 +83,7 @@ const columns = [
     responsive: ["sm"],
     render: (t) => (
       <Text style={{ color: "#64748b", fontSize: 13 }}>
-        {dayjs(t).format("HH:mm")}
+        {dayjs(t).format("hh:mm A")}
       </Text>
     ),
   },
@@ -158,73 +139,85 @@ function CustomTooltip({ active, payload, label }) {
 }
 
 export default function DashboardPage() {
-    const [stats, setStats] = useState({
-        teams: 0,
-        bookingsToday: 0,
-        monthlyExpenses: "0 د.ع",
-        monthlyRevenues: "0 د.ع"
-    });
-    const [weekActivity, setWeekActivity] = useState([]);
-    const [recentBookings, setRecentBookings] = useState([]);
-    const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({
+    teams: 0,
+    bookingsToday: 0,
+    monthlyExpenses: "0 د.ع",
+    monthlyRevenues: "0 د.ع",
+  });
+  const [weekActivity, setWeekActivity] = useState([]);
+  const [recentBookings, setRecentBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        fetchStats();
-    }, []);
+  useEffect(() => {
+    fetchStats();
+  }, []);
 
-    const fetchStats = async () => {
-        setLoading(true);
-        const res = await getDashboardStatsAction();
-        console.log("res",res);
-        if (res.success) {
-            setStats(res.data.stats);
-            setWeekActivity(res.data.weekActivity);
-            setRecentBookings(res.data.recentBookings);
-        }
-        setLoading(false);
-    };
+  const fetchStats = async () => {
+    setLoading(true);
+    const res = await getDashboardStatsAction();
+    console.log("res", res);
+    if (res.success) {
+      setStats(res.data.stats);
+      setWeekActivity(res.data.weekActivity);
+      setRecentBookings(res.data.recentBookings);
+    }
+    setLoading(false);
+  };
 
-    const statsCards = [
-        {
-          title: "إجمالي الفرق",
-          value: stats.teams,
-          icon: <TeamOutlined />,
-          color: "#4f7df3",
-          bg: "#eef2ff",
-          suffix: "فريق",
-        },
-        {
-          title: "حجوزات اليوم",
-          value: stats.bookingsToday,
-          icon: <CalendarOutlined />,
-          color: "#10b981",
-          bg: "#ecfdf5",
-          suffix: "حجز",
-        },
-        {
-          title: "مصروفات الشهر",
-          value: stats.monthlyExpenses,
-          icon: <TrophyOutlined />,
-          color: "#f59e0b",
-          bg: "#fffbeb",
-          isText: true,
-        },
-        {
-          title: "إيرادات الشهر",
-          value: stats.monthlyRevenues,
-          icon: <DollarOutlined />,
-          color: "#8b5cf6",
-          bg: "#f5f3ff",
-          isText: true,
-        },
-    ];
+  // const handeladdAdmin = async () => {
+  //   const res = await createAdminManual();
+  //   console.log("res", res);
+  // };
+
+  const statsCards = [
+    {
+      title: "إجمالي الفرق",
+      value: stats.teams,
+      icon: <TeamOutlined />,
+      color: "#4f7df3",
+      bg: "#eef2ff",
+      suffix: "فريق",
+    },
+    {
+      title: "حجوزات اليوم",
+      value: stats.bookingsToday,
+      icon: <CalendarOutlined />,
+      color: "#10b981",
+      bg: "#ecfdf5",
+      suffix: "حجز",
+    },
+    {
+      title: "مصروفات الشهر",
+      value: stats.monthlyExpenses,
+      icon: <TrophyOutlined />,
+      color: "#f59e0b",
+      bg: "#fffbeb",
+      isText: true,
+    },
+    {
+      title: "إيرادات الشهر",
+      value: stats.monthlyRevenues,
+      icon: <DollarOutlined />,
+      color: "#8b5cf6",
+      bg: "#f5f3ff",
+      isText: true,
+    },
+  ];
 
   return (
     <div style={{ fontFamily: "var(--font-noto-kufi), sans-serif" }}>
       {/* ─── العنوان ─── */}
-      <div style={{ marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div
+        style={{
+          marginBottom: 24,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
         <div>
-           <Title level={4} style={{ margin: 0, color: "#1e293b" }}>
+          <Title level={4} style={{ margin: 0, color: "#1e293b" }}>
             لوحة التحكم
           </Title>
           <Text style={{ color: "#94a3b8", fontSize: 13 }}>

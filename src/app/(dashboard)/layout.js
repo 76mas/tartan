@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Login from "./login/page";
-import { Layout, Menu, Avatar, Typography, Badge, Drawer } from "antd";
+
 import {
   DashboardOutlined,
   CalendarOutlined,
@@ -16,13 +16,30 @@ import {
   CloseOutlined,
   DollarOutlined,
   FallOutlined,
+  ShopOutlined,
+  LogoutOutlined,
+  ExclamationCircleOutlined,
+  LoadingOutlined,
 } from "@ant-design/icons";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { getOwnerAction } from "./settings/action";
+
+import { usePathname, useRouter } from "next/navigation";
+import { getOwnerAction, logoutAction } from "./settings/action";
+import {
+  Spin,
+  Modal,
+  Button,
+  message,
+  Typography,
+  Layout,
+  Menu,
+  Avatar,
+  Badge,
+  Drawer,
+} from "antd";
 
 const { Header, Content } = Layout;
-const { Text } = Typography;
+const { Text, Title } = Typography;
 
 const SIDEBAR_FULL = 240;
 const SIDEBAR_COLLAPSED = 72;
@@ -70,7 +87,7 @@ const navItems = [
 ];
 
 // ── محتوى السايدبار ───────────────────────────────────────────
-function SidebarContent({ pathname, collapsed, onClose, owner }) {
+function SidebarContent({ pathname, collapsed, onClose, owner, onLogout }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* اللوجو */}
@@ -173,13 +190,16 @@ function SidebarContent({ pathname, collapsed, onClose, owner }) {
             }}
             icon={<UserOutlined />}
           />
-          <div>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <Text
               style={{
                 color: "#fff",
                 fontSize: 13,
                 fontWeight: 600,
                 display: "block",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
               }}
             >
               {owner?.name || "المدير العام"}
@@ -188,6 +208,24 @@ function SidebarContent({ pathname, collapsed, onClose, owner }) {
               {owner?.courtName || "إدارة الملاعب"}
             </Text>
           </div>
+
+          <button
+            onClick={onLogout}
+            style={{
+              background: "rgba(255,255,255,0.05)",
+              border: "none",
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              color: "#ef4444",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <LogoutOutlined style={{ fontSize: 16 }} />
+          </button>
         </div>
       )}
     </div>
@@ -197,24 +235,71 @@ function SidebarContent({ pathname, collapsed, onClose, owner }) {
 // ── Layout الرئيسي ────────────────────────────────────────────
 export default function DashboardLayout({ children }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [logoutModal, setLogoutModal] = useState(false);
 
   const [owner, setOwner] = useState(null);
 
   useEffect(() => {
     setDrawerOpen(false);
-    fetchOwner();
+    checkAuth();
   }, [pathname]);
 
-  const fetchOwner = async () => {
+  const handleLogout = async () => {
+    const res = await logoutAction();
+    console.log("logout res", res);
+    if (res.success) {
+      setLogoutModal(false);
+      message.success("تم تسجيل الخروج بنجاح");
+      router.push("/login");
+    }
+  };
+
+  const checkAuth = async () => {
+    // لا نحتاج للتحقق إذا كان المسار هو /login
+    if (pathname === "/login") {
+      setLoading(false);
+      return;
+    }
+
     const res = await getOwnerAction();
-    if (res.success) setOwner(res.data);
+    if (res.success && res.data) {
+      setOwner(res.data);
+      setLoading(false);
+    } else {
+      // إذا فشل جلب المستخدم، نوجهه لتسجيل الدخول
+      router.push("/login");
+    }
   };
 
   const siderW = collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_FULL;
+
   if (pathname === "/login") {
     return <Login />;
+  }
+
+  // واجهة التحميل أثناء التحقق من الجلسة
+  if (loading) {
+    return (
+      <div
+        style={{
+          height: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "#f0f2f7",
+        }}
+      >
+        <Spin indicator={<LoadingOutlined style={{ fontSize: 40 }} spin />} />
+        <Text style={{ marginTop: 20, color: "#4f7df3", fontWeight: 600 }}>
+          جاري التحقق من الجلسة...
+        </Text>
+      </div>
+    );
   }
   return (
     <>
@@ -295,7 +380,6 @@ export default function DashboardLayout({ children }) {
 
         /* ── Menu ── */
         .ant-menu-dark .ant-menu-item-selected { background: rgba(79,125,243,0.2) !important; }
-        .ant-menu-dark .ant-menu-item:hover    { background: rgba(255,255,255,0.06) !important; }
       `}</style>
 
       <div style={{ direction: "rtl" }}>
@@ -306,6 +390,7 @@ export default function DashboardLayout({ children }) {
             collapsed={collapsed}
             onClose={() => {}}
             owner={owner}
+            onLogout={() => setLogoutModal(true)}
           />
         </div>
 
@@ -349,6 +434,7 @@ export default function DashboardLayout({ children }) {
             collapsed={false}
             onClose={() => setDrawerOpen(false)}
             owner={owner}
+            onLogout={() => setLogoutModal(true)}
           />
         </Drawer>
 
@@ -379,34 +465,56 @@ export default function DashboardLayout({ children }) {
             </button>
 
             {/* أيقونات الجانب */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <Badge count={3} size="small">
-                <button
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "flex-end",
+                }}
+              >
+                <Text
+                  strong
+                  style={{ fontSize: 13, color: "#1e293b", lineHeight: 1 }}
+                >
+                  {owner?.courtName}
+                </Text>
+                <div
                   style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 8,
-                    border: "1px solid #e8eaf0",
-                    background: "#f5f6fa",
-                    cursor: "pointer",
                     display: "flex",
                     alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 16,
-                    color: "#64748b",
+                    gap: 4,
+                    marginTop: 4,
                   }}
                 >
-                  <BellOutlined />
-                </button>
-              </Badge>
-              <Avatar
-                size={34}
+                  <div
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: "50%",
+                      background: "#10b981",
+                    }}
+                  />
+                  <Text style={{ fontSize: 11, color: "#64748b" }}>
+                    نظام الإدارة متصل
+                  </Text>
+                </div>
+              </div>
+              <div
                 style={{
-                  background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
-                  cursor: "pointer",
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#4f7df3",
                 }}
-                icon={<UserOutlined />}
-              />
+              >
+                <ShopOutlined style={{ fontSize: 20 }} />
+              </div>
             </div>
           </div>
 
@@ -429,6 +537,73 @@ export default function DashboardLayout({ children }) {
             ))}
           </div>
         </nav>
+
+        {/* ─── موديل تسجيل الخروج ─── */}
+        <Modal
+          title={null}
+          open={logoutModal}
+          onCancel={() => setLogoutModal(false)}
+          footer={null}
+          centered
+          width={380}
+          styles={{ body: { padding: 0 } }}
+        >
+          <div style={{ padding: "32px 24px", textAlign: "center" }}>
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: "50%",
+                background: "#fef2f2",
+                color: "#ef4444",
+                fontSize: 24,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 20px",
+              }}
+            >
+              <ExclamationCircleOutlined />
+            </div>
+            <Title level={4} style={{ marginBottom: 8, color: "#1e293b" }}>
+              تسجيل الخروج
+            </Title>
+            <Text style={{ color: "#64748b", fontSize: 14 }}>
+              هل أنت متأكد من رغبتك في تسجيل الخروج؟ ستفقد الجلسة الحالية وتحتاج
+              لتسجيل الدخول مرة أخرى.
+            </Text>
+
+            <div style={{ display: "flex", gap: 12, marginTop: 32 }}>
+              <Button
+                block
+                onClick={() => setLogoutModal(false)}
+                style={{
+                  height: 44,
+                  borderRadius: 10,
+                  fontWeight: 600,
+                  border: "1.5px solid #e2e8f0",
+                }}
+              >
+                إلغاء
+              </Button>
+              <Button
+                block
+                danger
+                type="primary"
+                onClick={handleLogout}
+                style={{
+                  height: 44,
+                  borderRadius: 10,
+                  fontWeight: 700,
+                  background: "#ef4444",
+                  border: "none",
+                }}
+              >
+                نعم، تسجيل الخروج
+              </Button>
+            </div>
+          </div>
+        </Modal>
       </div>
     </>
   );

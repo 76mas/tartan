@@ -9,10 +9,12 @@ datasource db {
 }
 
 model Admin {
-  id       String  @id @default(cuid())
-  username String  @unique
-  password String
-  name     String?
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String?
+  createdAt DateTime @default(now())
+  isActive  Boolean  @default(true)
 }
 
 model Owner {
@@ -25,6 +27,8 @@ model Owner {
   logo        String?
   phone       String?
   location    String?
+  createdAt   DateTime     @default(now())
+  isActive    Boolean      @default(true)
   bookings    Booking[]
   expenses    Expense[]
   players     Player[]
