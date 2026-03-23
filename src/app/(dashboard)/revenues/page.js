@@ -1,30 +1,65 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
-  Typography, Button, Table, Modal, Form, Input,
-  InputNumber, DatePicker, Space, Tag, Popconfirm, message,
-  Card, Statistic, Row, Col
+  Typography,
+  Button,
+  Table,
+  Modal,
+  Form,
+  Input,
+  InputNumber,
+  DatePicker,
+  Space,
+  Tag,
+  Popconfirm,
+  message,
+  Card,
+  Statistic,
+  Row,
+  Col,
 } from "antd";
 import {
-  PlusOutlined, EditOutlined, DeleteOutlined,
-  ArrowUpOutlined, DollarCircleOutlined, CalendarOutlined,
-  CheckCircleOutlined
+  PlusOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  ArrowUpOutlined,
+  DollarCircleOutlined,
+  CalendarOutlined,
+  CheckCircleOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
+import {
+  getRevenuesAction,
+  createRevenueAction,
+  updateRevenueAction,
+  deleteRevenueAction
+} from "./action";
 
 const { Title, Text } = Typography;
 
 export default function RevenuesPage() {
-  const [data, setData] = useState([
-    { id: "1", source: "حجز ملعب - فريق النسور", amount: 25000, date: dayjs().toISOString(), description: "حجز ساعة كاملة" },
-    { id: "2", source: "بطولة الربيع - رسوم اشتراك", amount: 100000, date: dayjs().subtract(1, "day").toISOString(), description: "اشتراك 4 فرق" },
-    { id: "3", source: "إيرادات الكافتيريا", amount: 45000, date: dayjs().subtract(2, "day").toISOString(), description: "مبيعات يوم السبت" },
-  ]);
-
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
+
+  // جلب البيانات عند التحميل
+  useEffect(() => {
+    fetchRevenues();
+  }, []);
+
+  const fetchRevenues = async () => {
+    setLoading(true);
+    const res = await getRevenuesAction();
+    if (res.success) {
+      setData(res.data);
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
+  };
 
   const handleAdd = () => {
     setEditingItem(null);
@@ -42,26 +77,33 @@ export default function RevenuesPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id) => {
-    setData(data.filter(item => item.id !== id));
-    messageApi.success("تم الحذف بنجاح");
+  const handleDelete = async (id) => {
+    const res = await deleteRevenueAction(id);
+    if (res.success) {
+      setData(data.filter((item) => item.id !== id));
+      messageApi.success("تم الحذف بنجاح");
+    } else {
+      messageApi.error(res.error);
+    }
   };
 
-  const onFinish = (values) => {
-    const newItem = {
-      ...values,
-      id: editingItem ? editingItem.id : Date.now().toString(),
-      date: values.date.toISOString(),
-    };
-
+  const onFinish = async (values) => {
+    setLoading(true);
+    let res;
     if (editingItem) {
-      setData(data.map(item => item.id === editingItem.id ? newItem : item));
-      messageApi.success("تم التعديل بنجاح");
+      res = await updateRevenueAction(editingItem.id, values);
     } else {
-      setData([newItem, ...data]);
-      messageApi.success("تمت الإضافة بنجاح");
+      res = await createRevenueAction(values);
     }
-    setIsModalOpen(false);
+
+    if (res.success) {
+      messageApi.success(editingItem ? "تم التعديل بنجاح" : "تمت الإضافة بنجاح ✓");
+      setIsModalOpen(false);
+      fetchRevenues();
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
   };
 
   const columns = [
@@ -69,14 +111,26 @@ export default function RevenuesPage() {
       title: "مصدر الإيراد",
       dataIndex: "source",
       key: "source",
-      render: (text) => <Text strong style={{ color: "#1e293b" }}>{text}</Text>,
+      render: (text) => (
+        <Text strong style={{ color: "#1e293b" }}>
+          {text}
+        </Text>
+      ),
     },
     {
       title: "المبلغ (د.ع)",
       dataIndex: "amount",
       key: "amount",
       render: (amount) => (
-        <Tag color="green" style={{ borderRadius: 6, fontWeight: 700, fontSize: 13, padding: "2px 10px" }}>
+        <Tag
+          color="green"
+          style={{
+            borderRadius: 6,
+            fontWeight: 700,
+            fontSize: 13,
+            padding: "2px 10px",
+          }}
+        >
           {amount.toLocaleString()}
         </Tag>
       ),
@@ -106,8 +160,18 @@ export default function RevenuesPage() {
       width: 120,
       render: (_, record) => (
         <Space>
-          <Button type="text" icon={<EditOutlined />} onClick={() => handleEdit(record)} style={{ color: "#4f7df3" }} />
-          <Popconfirm title="هل أنت متأكد من الحذف؟" onConfirm={() => handleDelete(record.id)} okText="نعم" cancelText="لا">
+          <Button
+            type="text"
+            icon={<EditOutlined />}
+            onClick={() => handleEdit(record)}
+            style={{ color: "#4f7df3" }}
+          />
+          <Popconfirm
+            title="هل أنت متأكد من الحذف؟"
+            onConfirm={() => handleDelete(record.id)}
+            okText="نعم"
+            cancelText="لا"
+          >
             <Button type="text" danger icon={<DeleteOutlined />} />
           </Popconfirm>
         </Space>
@@ -121,10 +185,23 @@ export default function RevenuesPage() {
     <div style={{ maxWidth: 1200, margin: "0 auto" }}>
       {contextHolder}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, flexWrap: "wrap", gap: 16 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 24,
+          flexWrap: "wrap",
+          gap: 16,
+        }}
+      >
         <div>
-          <Title level={3} style={{ margin: 0, color: "#1e293b" }}>الإيرادات</Title>
-          <Text style={{ color: "#94a3b8" }}>سجل المداخيل، الحجوزات، والأنشطة المربحة للملعب</Text>
+          <Title level={3} style={{ margin: 0, color: "#1e293b" }}>
+            الإيرادات
+          </Title>
+          <Text style={{ color: "#94a3b8" }}>
+            سجل المداخيل، الحجوزات، والأنشطة المربحة للملعب
+          </Text>
         </div>
         <Button
           type="primary"
@@ -133,10 +210,10 @@ export default function RevenuesPage() {
           style={{
             height: 40,
             borderRadius: 10,
-            background: "linear-gradient(135deg, #10b981, #3b82f6)",
+            background: "linear-gradient(135deg, #4f7df3, #7c5cbf)",
             border: "none",
             fontWeight: 600,
-            boxShadow: "0 4px 12px rgba(16, 185, 129, 0.2)"
+            boxShadow: "0 4px 12px rgba(79,125,243,0.3)",
           }}
         >
           إضافة إيراد
@@ -145,7 +222,13 @@ export default function RevenuesPage() {
 
       <Row gutter={16} style={{ marginBottom: 24 }}>
         <Col xs={24} sm={12} md={8}>
-          <Card bordered={false} style={{ borderRadius: 16, boxShadow: "0 4px 12px rgba(0,0,0,0.03)" }}>
+          <Card
+            bordered={false}
+            style={{
+              borderRadius: 16,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
+            }}
+          >
             <Statistic
               title={<Text type="secondary">إجمالي الإيرادات</Text>}
               value={totalRevenues}
@@ -157,7 +240,13 @@ export default function RevenuesPage() {
           </Card>
         </Col>
         <Col xs={24} sm={12} md={8}>
-          <Card bordered={false} style={{ borderRadius: 16, boxShadow: "0 4px 12px rgba(0,0,0,0.03)" }}>
+          <Card
+            bordered={false}
+            style={{
+              borderRadius: 16,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
+            }}
+          >
             <Statistic
               title={<Text type="secondary">عدد العمليات</Text>}
               value={data.length}
@@ -169,7 +258,11 @@ export default function RevenuesPage() {
         </Col>
       </Row>
 
-      <Card bordered={false} style={{ borderRadius: 16, boxShadow: "0 4px 20px rgba(0,0,0,0.04)" }}>
+      <Card
+        bordered={false}
+        loading={loading}
+        style={{ borderRadius: 16, boxShadow: "0 4px 20px rgba(0,0,0,0.04)" }}
+      >
         <Table
           columns={columns}
           dataSource={data}
@@ -184,33 +277,77 @@ export default function RevenuesPage() {
         open={isModalOpen}
         onOk={() => form.submit()}
         onCancel={() => setIsModalOpen(false)}
+        confirmLoading={loading}
         okText="حفظ"
         cancelText="إلغاء"
         centered
         width={450}
-        okButtonProps={{ style: { borderRadius: 8, height: 38, background: "#10b981", border: "none" } }}
+        okButtonProps={{
+          style: {
+            height: 40,
+            borderRadius: 10,
+            background: "linear-gradient(135deg, #4f7df3, #7c5cbf)",
+            border: "none",
+            fontWeight: 600,
+            boxShadow: "0 4px 12px rgba(79,125,243,0.3)",
+          },
+        }}
         cancelButtonProps={{ style: { borderRadius: 8, height: 38 } }}
       >
-        <Form form={form} layout="vertical" onFinish={onFinish} style={{ marginTop: 20 }}>
-          <Form.Item name="source" label={<Text strong>مصدر الإيراد</Text>} rules={[{ required: true, message: "يرجى إدخال المصدر" }]}>
-            <Input placeholder="مثال: حجز ساعة كاملة" style={{ borderRadius: 8 }} />
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={onFinish}
+          style={{ marginTop: 20 }}
+        >
+          <Form.Item
+            name="source"
+            label={<Text strong>مصدر الإيراد</Text>}
+            rules={[{ required: true, message: "يرجى إدخال المصدر" }]}
+          >
+            <Input
+              placeholder="مثال: حجز ساعة كاملة"
+              style={{ borderRadius: 8 }}
+            />
           </Form.Item>
-          
+ 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="amount" label={<Text strong>المبلغ (د.ع)</Text>} rules={[{ required: true, message: "يرجى إدخال المبلغ" }]}>
-                <InputNumber style={{ width: "100%", borderRadius: 8 }} min={0} placeholder="0" />
+              <Form.Item
+                name="amount"
+                label={<Text strong>المبلغ (د.ع)</Text>}
+                rules={[{ required: true, message: "يرجى إدخال المبلغ" }]}
+              >
+                <InputNumber
+                  style={{ width: "100%", borderRadius: 8 }}
+                  min={0}
+                  placeholder="0"
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="date" label={<Text strong>التاريخ</Text>} rules={[{ required: true }]}>
-                <DatePicker style={{ width: "100%", borderRadius: 8 }} format="YYYY-MM-DD" />
+              <Form.Item
+                name="date"
+                label={<Text strong>التاريخ</Text>}
+                rules={[{ required: true }]}
+              >
+                <DatePicker
+                  style={{ width: "100%", borderRadius: 8 }}
+                  format="YYYY-MM-DD"
+                />
               </Form.Item>
             </Col>
           </Row>
 
-          <Form.Item name="description" label={<Text strong>ملاحظات (اختياري)</Text>}>
-            <Input.TextArea placeholder="أضف تفاصيل أخرى..." rows={3} style={{ borderRadius: 8 }} />
+          <Form.Item
+            name="description"
+            label={<Text strong>ملاحظات (اختياري)</Text>}
+          >
+            <Input.TextArea
+              placeholder="أضف تفاصيل أخرى..."
+              rows={3}
+              style={{ borderRadius: 8 }}
+            />
           </Form.Item>
         </Form>
       </Modal>

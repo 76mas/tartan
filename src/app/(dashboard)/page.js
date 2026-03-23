@@ -27,46 +27,11 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { dashboardData, recentBookings } from "@/lib/fakedata";
+import { getDashboardStatsAction } from "./action";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 
 const { Title, Text } = Typography;
-
-// ── بطاقات الإحصائيات ──────────────────────────────────────────
-const statsCards = [
-  {
-    title: "إجمالي الفرق",
-    value: dashboardData.status.teamNumber,
-    icon: <TeamOutlined />,
-    color: "#4f7df3",
-    bg: "#eef2ff",
-    suffix: "فريق",
-  },
-  {
-    title: "حجوزات اليوم",
-    value: dashboardData.status.bookingNumber,
-    icon: <CalendarOutlined />,
-    color: "#10b981",
-    bg: "#ecfdf5",
-    suffix: "حجز",
-  },
-  {
-    title: "مصروفات الشهر",
-    value: dashboardData.status.expenses,
-    icon: <TrophyOutlined />,
-    color: "#f59e0b",
-    bg: "#fffbeb",
-    isText: true,
-  },
-  {
-    title: "إيرادات الشهر",
-    value: dashboardData.status.monyperMonth,
-    icon: <DollarOutlined />,
-    color: "#8b5cf6",
-    bg: "#f5f3ff",
-    isText: true,
-  },
-];
 
 // ── أعمدة جدول الحجوزات ────────────────────────────────────────
 const columns = [
@@ -83,27 +48,31 @@ const columns = [
             fontSize: 12,
           }}
         >
-          {record.team1?.[0]}
+          {record.team1?.[0] || "?"}
         </Avatar>
         <Text strong style={{ fontSize: 13 }}>
           {record.team1}
         </Text>
         <Text style={{ color: "#94a3b8", fontSize: 11, fontWeight: 700 }}>
-          ضد
+          {record.team2 === "فريق خارجي" ? "" : "ضد"}
         </Text>
-        <Text strong style={{ fontSize: 13 }}>
-          {record.team2}
-        </Text>
-        <Avatar
-          size={28}
-          style={{
-            background: "linear-gradient(135deg, #7c5cbf, #4f7df3)",
-            flexShrink: 0,
-            fontSize: 12,
-          }}
-        >
-          {record.team2?.[0]}
-        </Avatar>
+        {record.team2 !== "فريق خارجي" && (
+            <>
+                <Text strong style={{ fontSize: 13 }}>
+                    {record.team2}
+                </Text>
+                <Avatar
+                    size={28}
+                    style={{
+                        background: "linear-gradient(135deg, #7c5cbf, #4f7df3)",
+                        flexShrink: 0,
+                        fontSize: 12,
+                    }}
+                >
+                    {record.team2?.[0]}
+                </Avatar>
+            </>
+        )}
       </div>
     ),
   },
@@ -130,17 +99,6 @@ const columns = [
     title: "وقت البدء",
     dataIndex: "startTime",
     key: "startTime",
-    responsive: ["sm"],
-    render: (t) => (
-      <Text style={{ color: "#64748b", fontSize: 13 }}>
-        {dayjs(t).format("HH:mm")}
-      </Text>
-    ),
-  },
-  {
-    title: "وقت الانتهاء",
-    dataIndex: "endTime",
-    key: "endTime",
     responsive: ["sm"],
     render: (t) => (
       <Text style={{ color: "#64748b", fontSize: 13 }}>
@@ -200,24 +158,88 @@ function CustomTooltip({ active, payload, label }) {
 }
 
 export default function DashboardPage() {
+    const [stats, setStats] = useState({
+        teams: 0,
+        bookingsToday: 0,
+        monthlyExpenses: "0 د.ع",
+        monthlyRevenues: "0 د.ع"
+    });
+    const [weekActivity, setWeekActivity] = useState([]);
+    const [recentBookings, setRecentBookings] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetchStats();
+    }, []);
+
+    const fetchStats = async () => {
+        setLoading(true);
+        const res = await getDashboardStatsAction();
+        console.log("res",res);
+        if (res.success) {
+            setStats(res.data.stats);
+            setWeekActivity(res.data.weekActivity);
+            setRecentBookings(res.data.recentBookings);
+        }
+        setLoading(false);
+    };
+
+    const statsCards = [
+        {
+          title: "إجمالي الفرق",
+          value: stats.teams,
+          icon: <TeamOutlined />,
+          color: "#4f7df3",
+          bg: "#eef2ff",
+          suffix: "فريق",
+        },
+        {
+          title: "حجوزات اليوم",
+          value: stats.bookingsToday,
+          icon: <CalendarOutlined />,
+          color: "#10b981",
+          bg: "#ecfdf5",
+          suffix: "حجز",
+        },
+        {
+          title: "مصروفات الشهر",
+          value: stats.monthlyExpenses,
+          icon: <TrophyOutlined />,
+          color: "#f59e0b",
+          bg: "#fffbeb",
+          isText: true,
+        },
+        {
+          title: "إيرادات الشهر",
+          value: stats.monthlyRevenues,
+          icon: <DollarOutlined />,
+          color: "#8b5cf6",
+          bg: "#f5f3ff",
+          isText: true,
+        },
+    ];
+
   return (
     <div style={{ fontFamily: "var(--font-noto-kufi), sans-serif" }}>
       {/* ─── العنوان ─── */}
-      <div style={{ marginBottom: 24 }}>
-        <Title level={4} style={{ margin: 0, color: "#1e293b" }}>
-          لوحة التحكم
-        </Title>
-        <Text style={{ color: "#94a3b8", fontSize: 13 }}>
-          مرحباً، هذا ملخص نشاط الملعب اليوم
-        </Text>
+      <div style={{ marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div>
+           <Title level={4} style={{ margin: 0, color: "#1e293b" }}>
+            لوحة التحكم
+          </Title>
+          <Text style={{ color: "#94a3b8", fontSize: 13 }}>
+            مرحباً، إليك ملخص نشاط ملعبك المالي والعملي
+          </Text>
+        </div>
       </div>
 
       {/* ─── بطاقات الإحصائيات ─── */}
       <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
         {statsCards.map((card, i) => (
-          <Col xs={24} sm={12} lg={6} key={i} className="text-right h-full">
+          <Col xs={24} sm={12} lg={6} key={i} className="text-right">
             <Card
               bordered={false}
+              loading={loading}
               style={{
                 borderRadius: 14,
                 boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
@@ -225,7 +247,6 @@ export default function DashboardPage() {
                 height: "100%",
               }}
               styles={{ body: { padding: "20px 24px" } }}
-              className="h-full"
             >
               <div
                 style={{
@@ -247,7 +268,7 @@ export default function DashboardPage() {
                     {card.title}
                   </Text>
                   {card.isText ? (
-                    <Text strong style={{ fontSize: 22, color: "#1e293b" }}>
+                    <Text strong style={{ fontSize: 20, color: "#1e293b" }}>
                       {card.value}
                     </Text>
                   ) : (
@@ -272,21 +293,6 @@ export default function DashboardPage() {
                       }}
                     />
                   )}
-                  <div
-                    style={{
-                      marginTop: 8,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 4,
-                    }}
-                  >
-                    <ArrowUpOutlined
-                      style={{ color: "#10b981", fontSize: 11 }}
-                    />
-                    <Text style={{ color: "#10b981", fontSize: 12 }}>
-                      +12% من الأسبوع الماضي
-                    </Text>
-                  </div>
                 </div>
                 <div
                   style={{
@@ -315,10 +321,11 @@ export default function DashboardPage() {
         {/* الرسم البياني */}
         <Col xs={24} lg={10}>
           <Card
+            loading={loading}
             bordered={false}
             title={
               <span style={{ fontWeight: 700, color: "#1e293b" }}>
-                نشاط الأسبوع
+                تحليل الإيرادات (آخر 7 أيام)
               </span>
             }
             style={{
@@ -329,7 +336,7 @@ export default function DashboardPage() {
           >
             <ResponsiveContainer width="100%" height={240}>
               <BarChart
-                data={dashboardData.weekActivity}
+                data={weekActivity}
                 margin={{ top: 4, right: 4, left: -16, bottom: 0 }}
               >
                 <CartesianGrid
@@ -341,12 +348,12 @@ export default function DashboardPage() {
                   dataKey="day"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 12 }}
+                  tick={{ fill: "#94a3b8", fontSize: 11 }}
                 />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 11 }}
+                  tick={{ fill: "#94a3b8", fontSize: 10 }}
                   tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
                 />
                 <Tooltip
@@ -373,10 +380,11 @@ export default function DashboardPage() {
         {/* جدول الحجوزات الأخيرة */}
         <Col xs={24} lg={14}>
           <Card
+            loading={loading}
             bordered={false}
             title={
               <span style={{ fontWeight: 700, color: "#1e293b" }}>
-                آخر الحجوزات
+                أحدث حجوزات الملعب
               </span>
             }
             style={{
@@ -391,6 +399,7 @@ export default function DashboardPage() {
               pagination={false}
               size="small"
               scroll={{ x: true }}
+              locale={{ emptyText: "لا توجد حجوزات مسجلة حتى الآن" }}
             />
           </Card>
         </Col>

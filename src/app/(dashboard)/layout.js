@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Login from "./login/page";
 import { Layout, Menu, Avatar, Typography, Badge, Drawer } from "antd";
 import {
   DashboardOutlined,
@@ -13,16 +14,12 @@ import {
   BellOutlined,
   UserOutlined,
   CloseOutlined,
-  DollarCircleOutlined,
-  DownCircleFilled,
-  UpCircleFilled,
-  DownCircleOutlined,
-  UpCircleOutlined,
   DollarOutlined,
   FallOutlined,
 } from "@ant-design/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { getOwnerAction } from "./settings/action";
 
 const { Header, Content } = Layout;
 const { Text } = Typography;
@@ -53,6 +50,12 @@ const navItems = [
 
   { key: "/teams", icon: <TeamOutlined />, label: "الفرق", href: "/teams" },
   {
+    key: "/players",
+    icon: <UserOutlined />,
+    label: "اللاعبين",
+    href: "/players",
+  },
+  {
     key: "/tournament",
     icon: <TrophyOutlined />,
     label: "البطولات",
@@ -67,7 +70,7 @@ const navItems = [
 ];
 
 // ── محتوى السايدبار ───────────────────────────────────────────
-function SidebarContent({ pathname, collapsed, onClose }) {
+function SidebarContent({ pathname, collapsed, onClose, owner }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* اللوجو */}
@@ -112,7 +115,7 @@ function SidebarContent({ pathname, collapsed, onClose }) {
                 whiteSpace: "nowrap",
               }}
             >
-              تارتان
+              {owner?.courtName || "تارتان"}
             </Text>
             <Text
               style={{
@@ -179,10 +182,10 @@ function SidebarContent({ pathname, collapsed, onClose }) {
                 display: "block",
               }}
             >
-              المدير العام
+              {owner?.name || "المدير العام"}
             </Text>
             <Text style={{ color: "rgba(255,255,255,0.4)", fontSize: 11 }}>
-              owner
+              {owner?.courtName || "إدارة الملاعب"}
             </Text>
           </div>
         </div>
@@ -197,12 +200,22 @@ export default function DashboardLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  const [owner, setOwner] = useState(null);
+
   useEffect(() => {
     setDrawerOpen(false);
+    fetchOwner();
   }, [pathname]);
 
-  const siderW = collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_FULL;
+  const fetchOwner = async () => {
+    const res = await getOwnerAction();
+    if (res.success) setOwner(res.data);
+  };
 
+  const siderW = collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_FULL;
+  if (pathname === "/login") {
+    return <Login />;
+  }
   return (
     <>
       <style>{`
@@ -292,6 +305,7 @@ export default function DashboardLayout({ children }) {
             pathname={pathname}
             collapsed={collapsed}
             onClose={() => {}}
+            owner={owner}
           />
         </div>
 
@@ -334,6 +348,7 @@ export default function DashboardLayout({ children }) {
             pathname={pathname}
             collapsed={false}
             onClose={() => setDrawerOpen(false)}
+            owner={owner}
           />
         </Drawer>
 

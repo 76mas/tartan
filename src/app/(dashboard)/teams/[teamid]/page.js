@@ -12,9 +12,18 @@ import {
   NumberOutlined, InfoCircleOutlined, PushpinOutlined,
   PhoneOutlined
 } from "@ant-design/icons";
-import { teams as allTeams } from "@/lib/fakedata";
+import {
+  getTeamFullDetailsAction,
+  addPlayerToTeamAction,
+  updatePlayerInTeamAction,
+  deletePlayerFromTeamAction,
+  getGlobalPlayersAction,
+  assignPlayerToTeamAction
+} from "./action";
+import { useEffect } from "react";
 
 const { Title, Text } = Typography;
+const { Option } = Select;
 
 const POSITIONS = [
   { value: "حارس مرمى", label: "حارس مرمى", color: "#f59e0b" },
@@ -28,53 +37,86 @@ export default function TeamDetailsPage() {
   const router = useRouter();
   const [messageApi, contextHolder] = message.useMessage();
 
-  // محاكاة جلب بيانات الفريق
-  const teamInfo = useMemo(() => {
-    return allTeams.find(t => t.id === Number(teamid)) || { name: "فريق غير معروف", id: teamid };
-  }, [teamid]);
-
-  // قائمة اللاعبين (محاكاة بيانات من حقل Json)
-  const [players, setPlayers] = useState([
-    { id: "1", name: "محمد جاسم", phone: "07701234567", position: "هجوم", note: "هدافل الفريق" },
-    { id: "2", name: "علي حسين", phone: "07802223334", position: "حارس مرمى", note: "" },
-    { id: "3", name: "كابتن الفريق", phone: "07505556667", position: "دفاع", note: "قيادي" },
-  ]);
+  const [teamInfo, setTeamInfo] = useState({ name: "جاري التحميل...", id: teamid });
+  const [players, setPlayers] = useState([]);
+  const [globalPlayers, setGlobalPlayers] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState(null);
+  const [playerSource, setPlayerSource] = useState("existing"); 
   const [form] = Form.useForm();
+
+  // جلب البيانات عند التحميل
+  useEffect(() => {
+    fetchTeamDetails();
+    fetchGlobalPlayers();
+  }, [teamid]);
+
+  const fetchTeamDetails = async () => {
+    setLoading(true);
+    const res = await getTeamFullDetailsAction(teamid);
+    if (res.success) {
+      setTeamInfo(res.team);
+      setPlayers(res.players);
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
+  };
+
+  const fetchGlobalPlayers = async () => {
+    const res = await getGlobalPlayersAction();
+    if (res.success) {
+      setGlobalPlayers(res.data);
+    }
+  };
 
   const handleAdd = () => {
     setEditingPlayer(null);
+    setPlayerSource("existing");
     form.resetFields();
     setIsModalOpen(true);
   };
 
   const handleEdit = (player) => {
     setEditingPlayer(player);
+    setPlayerSource("new"); 
     form.setFieldsValue(player);
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id) => {
-    setPlayers(players.filter(p => p.id !== id));
-    messageApi.success("تم حذف اللاعب بنجاح");
+  const handleDelete = async (id) => {
+    const res = await deletePlayerFromTeamAction(id);
+    if (res.success) {
+      setPlayers(players.filter(p => p.id !== id));
+      messageApi.success("تم حذف اللاعب من التشكيلة بنجاح");
+    } else {
+      messageApi.error(res.error);
+    }
   };
 
-  const onFinish = (values) => {
-    const newPlayer = {
-      ...values,
-      id: editingPlayer ? editingPlayer.id : Date.now().toString(),
-    };
+  const onFinish = async (values) => {
+    setLoading(true);
+    let res;
 
     if (editingPlayer) {
-      setPlayers(players.map(p => p.id === editingPlayer.id ? newPlayer : p));
-      messageApi.success("تم تحديث بيانات اللاعب");
+      res = await updatePlayerInTeamAction(editingPlayer.id, values);
+    } else if (playerSource === "existing") {
+      res = await assignPlayerToTeamAction(values.selectedPlayerId, teamInfo.name, teamid);
     } else {
-      setPlayers([...players, newPlayer]);
-      messageApi.success("تمت إضافة اللاعب للتشكيلة ✓");
+      res = await addPlayerToTeamAction(teamInfo.name, values);
     }
-    setIsModalOpen(false);
+
+    if (res.success) {
+      messageApi.success(editingPlayer ? "تم تحديث البيانات" : "تمت إضافة اللاعب للتشكيلة ✓");
+      setIsModalOpen(false);
+      fetchTeamDetails();
+      fetchGlobalPlayers();
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
   };
 
   const columns = [
@@ -206,38 +248,71 @@ export default function TeamDetailsPage() {
 
       {/* مودال اللاعب */}
       <Modal
-        title={editingPlayer ? "تعديل معلومات اللاعب" : "إضافة لاعب جديد للتشكيلة"}
+        title={editingPlayer ? "تعديل معلومات اللاعب" : "إضافة لاعب للتشكيلة"}
         open={isModalOpen}
         onOk={() => form.submit()}
         onCancel={() => setIsModalOpen(false)}
-        okText={editingPlayer ? "حفظ التعديلات" : "إضافة للتشكيلة"}
+        okText={editingPlayer ? "حفظ التعديلات" : "تأكيد الإضافة"}
         cancelText="إلغاء"
         centered
-        width={400}
-        okButtonProps={{ style: { borderRadius: 8, height: 38, background: "linear-gradient(135deg,#4f7df3,#7c5cbf)", border: "none" } }}
+        width={420}
+        okButtonProps={{ 
+          loading: loading,
+          style: { borderRadius: 8, height: 38, background: "linear-gradient(135deg,#4f7df3,#7c5cbf)", border: "none" } 
+        }}
         cancelButtonProps={{ style: { borderRadius: 8, height: 38 } }}
       >
         <Form form={form} layout="vertical" onFinish={onFinish} style={{ marginTop: 20 }} requiredMark={false}>
-          <Form.Item name="name" label={<Text strong>اسم اللاعب</Text>} rules={[{ required: true, message: "أدخل اسم اللاعب" }]}>
-            <Input prefix={<UserOutlined style={{ color: "#94a3b8" }} />} placeholder="مثال: يونس محمود" style={{ borderRadius: 8 }} />
-          </Form.Item>
-          
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="phone" label={<Text strong>رقم الهاتف</Text>} rules={[{ required: true, message: "أدخل رقم الهاتف" }]}>
-                <Input prefix={<PhoneOutlined style={{ color: "#94a3b8" }} />} placeholder="07XXXXXXXXX" style={{ borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="position" label={<Text strong>المركز (اختياري)</Text>}>
-                <Select placeholder="اختر المركز" style={{ width: "100%", borderRadius: 8 }} options={POSITIONS} />
-              </Form.Item>
-            </Col>
-          </Row>
+          {!editingPlayer && (
+            <Form.Item label={<Text strong>مصدر اللاعب</Text>}>
+              <Select value={playerSource} onChange={setPlayerSource} style={{ width: "100%", borderRadius: 8 }}>
+                <Option value="existing">اختيار من سجل اللاعبين العام</Option>
+                <Option value="new">تسجيل لاعب جديد كلياً</Option>
+              </Select>
+            </Form.Item>
+          )}
 
-          <Form.Item name="note" label={<Text strong>ملاحظة عن اللاعب</Text>}>
-            <Input.TextArea prefix={<PushpinOutlined style={{ color: "#94a3b8" }} />} placeholder="مثال: احتياط / كابتن فريق..." rows={3} style={{ borderRadius: 8 }} />
-          </Form.Item>
+          {playerSource === "existing" && !editingPlayer ? (
+            <Form.Item 
+              name="selectedPlayerId" 
+              label={<Text strong>اختر اللاعب</Text>}
+              rules={[{ required: true, message: "يرجى اختيار لاعب" }]}
+            >
+              <Select 
+                showSearch
+                placeholder="ابحث عن لاعب بالاسم..."
+                style={{ width: "100%", borderRadius: 8 }}
+                filterOption={(input, option) => (option?.children ?? "").toLowerCase().includes(input.toLowerCase())}
+              >
+                {globalPlayers.map(p => (
+                  <Option key={p.id} value={p.id}>{p.name} ({p.phone})</Option>
+                ))}
+              </Select>
+            </Form.Item>
+          ) : (
+            <>
+              <Form.Item name="name" label={<Text strong>اسم اللاعب</Text>} rules={[{ required: true, message: "أدخل اسم اللاعب" }]}>
+                <Input prefix={<UserOutlined style={{ color: "#94a3b8" }} />} placeholder="مثال: يونس محمود" style={{ borderRadius: 8 }} />
+              </Form.Item>
+              
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item name="phone" label={<Text strong>رقم الهاتف</Text>} rules={[{ required: true, message: "أدخل رقم الهاتف" }]}>
+                    <Input prefix={<PhoneOutlined style={{ color: "#94a3b8" }} />} placeholder="07XXXXXXXXX" style={{ borderRadius: 8 }} />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="position" label={<Text strong>المركز</Text>}>
+                    <Select placeholder="اختر المركز" style={{ width: "100%", borderRadius: 8 }} options={POSITIONS} />
+                  </Form.Item>
+                </Col>
+              </Row>
+
+              <Form.Item name="note" label={<Text strong>ملاحظة</Text>}>
+                <Input.TextArea placeholder="مثال: احتياط / كابتن فريق..." rows={3} style={{ borderRadius: 8 }} />
+              </Form.Item>
+            </>
+          )}
         </Form>
       </Modal>
     </div>

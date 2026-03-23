@@ -11,9 +11,9 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  getTournaments, createTournament, createDraftTournament, deleteTournament,
-} from "@/lib/tournamentStore";
-import { teams as allTeams } from "@/lib/fakedata";
+  getTournamentsAction, createTournamentAction, deleteTournamentAction,
+} from "./action";
+import { getTeamsAction } from "../teams/action";
 
 const { Title, Text } = Typography;
 
@@ -33,7 +33,9 @@ function progress(t) {
 export default function TournamentPage() {
   const router = useRouter();
   const [list, setList]       = useState([]);
+  const [teams, setTeams]     = useState([]);
   const [open, setOpen]       = useState(false);
+  const [loading, setLoading] = useState(true);
   const [form]                = Form.useForm();
   const [messageApi, ctx]     = message.useMessage();
   const [placement, setPlacement] = useState("random");
@@ -41,28 +43,57 @@ export default function TournamentPage() {
   const teamCount  = Form.useWatch("teamsCount", form) ?? 8;
   const watchTeams = Form.useWatch("teams", form) ?? [];
 
-  useEffect(() => { setList(getTournaments()); }, []);
+  useEffect(() => { 
+    fetchData(); 
+  }, []);
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [tRes, teamsRes] = await Promise.all([
+        getTournamentsAction(),
+        getTeamsAction()
+    ]);
+    if (tRes.success) setList(tRes.data);
+    if (teamsRes.success) setTeams(teamsRes.data);
+    setLoading(false);
+  };
 
   function resetModal() {
     setOpen(false); form.resetFields(); setPlacement("random");
   }
 
-  function handleCreate(vals) {
+  const handleCreate = async (vals) => {
     if (!vals.teams || vals.teams.length !== vals.teamsCount) {
       messageApi.warning(`يجب اختيار ${vals.teamsCount} فريق بالضبط`); return;
     }
-    let t;
-    if (placement === "manual") {
-      t = createDraftTournament(vals.name, vals.teams);
-      messageApi.success("تم إنشاء البطولة — وزّع الفرق داخل الخارطة ✓");
+
+    messageApi.loading({ content: "جاري إنشاء البطولة...", key: "create" });
+    const res = await createTournamentAction({
+        name: vals.name,
+        teamsCount: vals.teamsCount,
+        teams: vals.teams,
+        shuffle: placement === "random",
+        status: placement === "random" ? "active" : "draft"
+    });
+
+    if (res.success) {
+        messageApi.success({ content: "تم إنشاء البطولة بنجاح", key: "create" });
+        resetModal();
+        router.push(`/tournament/${res.data.id}`);
     } else {
-      t = createTournament(vals.name, vals.teams, true);
-      messageApi.success("تم إنشاء البطولة ✓");
+        messageApi.error({ content: res.error, key: "create" });
     }
-    setList(getTournaments());
-    resetModal();
-    router.push(`/tournament/${t.id}`);
-  }
+  };
+
+  const handleDelete = async (id) => {
+    const res = await deleteTournamentAction(id);
+    if (res.success) {
+        messageApi.success("تم حذف البطولة");
+        fetchData();
+    } else {
+        messageApi.error(res.error);
+    }
+  };
 
   return (
     <>
@@ -81,7 +112,9 @@ export default function TournamentPage() {
       </div>
 
       {/* الشبكة */}
-      {list.length === 0 ? (
+      {loading ? (
+          <div style={{ textAlign: "center", padding: 80 }}>جاري التحميل...</div>
+      ) : list.length === 0 ? (
         <Empty description={<Text style={{ color: "#94a3b8" }}>لا توجد بطولات بعد</Text>} style={{ marginTop: 80 }}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}
             style={{ borderRadius: 10, background: "linear-gradient(135deg,#4f7df3,#7c5cbf)", border: "none" }}>
@@ -95,6 +128,7 @@ export default function TournamentPage() {
             const pct = progress(t);
             const champion = t.rounds[t.rounds.length - 1]?.matches[0]?.winner;
             const isDraft = t.status === "draft";
+            // عدد الفرق التي تم توزيعها في الدور الأول
             const assigned = isDraft
               ? t.rounds[0].matches.flatMap(m => [m.team1, m.team2]).filter(Boolean).length
               : null;
@@ -149,7 +183,7 @@ export default function TournamentPage() {
                   <Link href={`/tournament/${t.id}`} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "12px 0", color: isDraft ? "#f59e0b" : "#4f7df3", fontWeight: 600, fontSize: 13, textDecoration: "none" }}>
                     {isDraft ? <><EditOutlined /> وزّع الفرق</> : <><EyeOutlined /> عرض الخارطة</>}
                   </Link>
-                  <Popconfirm title="حذف البطولة؟" okText="حذف" cancelText="إلغاء" okButtonProps={{ danger: true }} onConfirm={() => { deleteTournament(t.id); setList(getTournaments()); messageApi.success("تم الحذف"); }}>
+                  <Popconfirm title="حذف البطولة؟" okText="حذف" cancelText="إلغاء" okButtonProps={{ danger: true }} onConfirm={() => handleDelete(t.id)}>
                     <button style={{ flex: "0 0 44px", display: "flex", alignItems: "center", justifyContent: "center", border: "none", borderRight: "1px solid #f1f5f9", background: "transparent", cursor: "pointer", color: "#ef4444", fontSize: 15 }}>
                       <DeleteOutlined />
                     </button>
@@ -187,7 +221,7 @@ export default function TournamentPage() {
             extra={<Text style={{ color: "#94a3b8", fontSize: 12 }}>اختر {teamCount} فريق بالضبط</Text>}>
             <Select mode="multiple" placeholder="اختر الفرق..." showSearch optionFilterProp="label"
               maxCount={teamCount} style={{ borderRadius: 8 }}
-              options={allTeams.map(t => ({ value: t.name, label: t.name }))} />
+              options={teams.map(t => ({ value: t.id, label: t.name }))} />
           </Form.Item>
 
           {/* طريقة الترتيب */}

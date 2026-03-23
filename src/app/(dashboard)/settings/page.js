@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Typography,
   Form,
@@ -8,7 +8,6 @@ import {
   Tabs,
   Card,
   Avatar,
-  Switch,
   Divider,
   Row,
   Col,
@@ -18,8 +17,6 @@ import {
 import {
   UserOutlined,
   LockOutlined,
-  BellOutlined,
-  GlobalOutlined,
   SafetyCertificateOutlined,
   CameraOutlined,
   PhoneOutlined,
@@ -29,21 +26,81 @@ import {
   ClockCircleOutlined,
   DollarOutlined,
 } from "@ant-design/icons";
+import { getOwnerAction, updateOwnerAction, updatePasswordAction } from "./action";
 
 const { Title, Text } = Typography;
 
 export default function SettingsPage() {
-  const [form] = Form.useForm();
+  const [profileForm] = Form.useForm();
+  const [fieldForm] = Form.useForm();
+  const [passForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
+  const [owner, setOwner] = useState(null);
 
-  const onFinish = (values) => {
+  useEffect(() => {
+    fetchOwner();
+  }, []);
+
+  const fetchOwner = async () => {
     setLoading(true);
-    // محاكاة حفظ البيانات
-    setTimeout(() => {
-      setLoading(false);
-      messageApi.success("تم حفظ الإعدادات بنجاح ✓");
-    }, 1200);
+    const res = await getOwnerAction();
+    if (res.success) {
+      setOwner(res.data);
+      profileForm.setFieldsValue(res.data);
+      fieldForm.setFieldsValue({
+        fieldName: res.data.courtName,
+        price: res.data.hourlyRate,
+        location: res.data.location,
+      });
+    }
+    setLoading(false);
+  };
+
+  const onUpdateProfile = async (values) => {
+    setLoading(true);
+    const res = await updateOwnerAction({
+        ...owner,
+        name: values.name,
+        email: values.email,
+        phone: values.phone,
+    });
+    if (res.success) {
+      messageApi.success("تم تحديث الملف الشخصي بنجاح ✓");
+      fetchOwner();
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
+  };
+
+  const onUpdateField = async (values) => {
+    setLoading(true);
+    const res = await updateOwnerAction({
+        ...owner,
+        courtName: values.fieldName,
+        hourlyRate: values.price,
+        location: values.location,
+    });
+    if (res.success) {
+      messageApi.success("تم تحديث إعدادات الملعب بنجاح ✓");
+      fetchOwner();
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
+  };
+
+  const onUpdatePassword = async (values) => {
+    setLoading(true);
+    const res = await updatePasswordAction(values);
+    if (res.success) {
+      messageApi.success("تم تحديث كلمة المرور بنجاح ✓");
+      passForm.resetFields();
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
   };
 
   const TabLabel = ({ icon, label, desc }) => {
@@ -159,23 +216,18 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <Text strong style={{ display: "block", fontSize: 16 }}>
-                        المدير العام
+                        {owner?.name || "المدير العام"}
                       </Text>
                       <Text type="secondary">
-                        المسؤول الرئيسي • بغداد، العراق
+                        {owner?.courtName || "ملعب تارتان"} • {owner?.location || "العراق"}
                       </Text>
                     </div>
                   </div>
 
                   <Form
-                    form={form}
+                    form={profileForm}
                     layout="vertical"
-                    onFinish={onFinish}
-                    initialValues={{
-                      name: "أحمد علي",
-                      email: "admin@tartan.com",
-                      phone: "07701234567",
-                    }}
+                    onFinish={onUpdateProfile}
                   >
                     <Row gutter={20}>
                       <Col span={12}>
@@ -263,7 +315,7 @@ export default function SettingsPage() {
                       background: "#f8fafc",
                     }}
                   >
-                    <Form layout="vertical" onFinish={onFinish}>
+                    <Form form={passForm} layout="vertical" onFinish={onUpdatePassword}>
                       <Form.Item
                         name="current_password"
                         label={<Text strong>كلمة المرور الحالية</Text>}
@@ -330,7 +382,7 @@ export default function SettingsPage() {
                 <TabLabel
                   icon={<ShopOutlined />}
                   label="تفاصيل الملعب"
-                  desc="اسم الساحة، السعر، والمواعيد"
+                  desc="اسم الساحة، السعر، والموقع"
                 />
               ),
               children: (
@@ -339,14 +391,9 @@ export default function SettingsPage() {
                     إعدادات ساحة الترتان
                   </Title>
                   <Form
+                    form={fieldForm}
                     layout="vertical"
-                    onFinish={onFinish}
-                    initialValues={{
-                      fieldName: "ملعب الترتان الدولي",
-                      price: 25000,
-                      start: "08:00",
-                      end: "00:00",
-                    }}
+                    onFinish={onUpdateField}
                   >
                     <Form.Item
                       name="fieldName"
@@ -373,41 +420,9 @@ export default function SettingsPage() {
                         </Form.Item>
                       </Col>
                       <Col span={12}>
-                        <Form.Item label={<Text strong>موقع الملعب</Text>}>
+                        <Form.Item name="location" label={<Text strong>موقع الملعب</Text>}>
                           <Input
                             placeholder="بغداد - المنصور"
-                            style={{ borderRadius: 8, height: 40 }}
-                          />
-                        </Form.Item>
-                      </Col>
-                    </Row>
-                    <Row gutter={16}>
-                      <Col span={12}>
-                        <Form.Item
-                          name="start"
-                          label={<Text strong>وقت الافتتاح</Text>}
-                        >
-                          <Input
-                            prefix={
-                              <ClockCircleOutlined
-                                style={{ color: "#94a3b8" }}
-                              />
-                            }
-                            style={{ borderRadius: 8, height: 40 }}
-                          />
-                        </Form.Item>
-                      </Col>
-                      <Col span={12}>
-                        <Form.Item
-                          name="end"
-                          label={<Text strong>وقت الإغلاق</Text>}
-                        >
-                          <Input
-                            prefix={
-                              <ClockCircleOutlined
-                                style={{ color: "#94a3b8" }}
-                              />
-                            }
                             style={{ borderRadius: 8, height: 40 }}
                           />
                         </Form.Item>
@@ -430,98 +445,6 @@ export default function SettingsPage() {
                 </div>
               ),
             },
-            // ─── التفضيلات والتنبيهات ───
-            // {
-            //   key: "notif",
-            //   label: (
-            //     <TabLabel
-            //       icon={<BellOutlined />}
-            //       label="التفضيلات"
-            //       desc="الإشعارات والمظهر واللغة"
-            //     />
-            //   ),
-            //   children: (
-            //     <div style={{ padding: "10px 30px 30px" }}>
-            //       <Title level={4} style={{ marginBottom: 24 }}>
-            //         تفضيلات النظام
-            //       </Title>
-            //       <div
-            //         style={{
-            //           display: "flex",
-            //           flexDirection: "column",
-            //           gap: 20,
-            //         }}
-            //       >
-            //         {[
-            //           {
-            //             icon: <BellOutlined />,
-            //             title: "إشعارات الحجز الجديد",
-            //             desc: "تلقي تنبيه عند قيام أي مستخدم بحجز جديد",
-            //             default: true,
-            //           },
-            //           {
-            //             icon: <MailOutlined />,
-            //             title: "تقارير البريد اليومية",
-            //             desc: "إرسال ملخص مبيعات اليوم على بريدك الشخصي",
-            //             default: false,
-            //           },
-            //           {
-            //             icon: <GlobalOutlined />,
-            //             title: "اللغة العربية",
-            //             desc: "استخدام الواجهة باللغة العربية الافتراضية",
-            //             default: true,
-            //           },
-            //         ].map((item, i) => (
-            //           <div
-            //             key={i}
-            //             style={{
-            //               display: "flex",
-            //               alignItems: "center",
-            //               justifyContent: "space-between",
-            //               padding: "16px 20px",
-            //               background: "#f8fafc",
-            //               borderRadius: 12,
-            //               border: "1px solid #f1f5f9",
-            //             }}
-            //           >
-            //             <div
-            //               style={{
-            //                 display: "flex",
-            //                 alignItems: "center",
-            //                 gap: 16,
-            //               }}
-            //             >
-            //               <div
-            //                 style={{
-            //                   width: 40,
-            //                   height: 40,
-            //                   borderRadius: 10,
-            //                   background: "#fff",
-            //                   display: "flex",
-            //                   alignItems: "center",
-            //                   justifyContent: "center",
-            //                   color: "#4f7df3",
-            //                   border: "1px solid #e2e8f0",
-            //                 }}
-            //               >
-            //                 {item.icon}
-            //               </div>
-            //               <div>
-            //                 <Text strong style={{ display: "block" }}>
-            //                   {item.title}
-            //                 </Text>
-            //                 <Text type="secondary" style={{ fontSize: 12 }}>
-            //                   {item.desc}
-            //                 </Text>
-            //               </div>
-            //             </div>
-            //             <Switch defaultChecked={item.default} />
-            //           </div>
-            //         ))}
-            //       </div>
-            //     </div>
-            //   ),
-            // },
           ]}
         />
       </div>

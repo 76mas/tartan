@@ -30,7 +30,13 @@ import {
   TrophyOutlined,
   EyeOutlined,
 } from "@ant-design/icons";
-import { teams as initialTeams } from "@/lib/fakedata";
+import {
+  getTeamsAction,
+  createTeamAction,
+  updateTeamAction,
+  deleteTeamAction
+} from "./action";
+import { useEffect } from "react";
 
 const { Title, Text } = Typography;
 
@@ -47,7 +53,10 @@ const avatarColors = [
 ];
 
 function getColor(id) {
-  return avatarColors[(id - 1) % avatarColors.length];
+  if (!id) return avatarColors[0];
+  // استخدام مجموع أكواد الحروف للمعرف النصي لتحديد اللون
+  const charSum = id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  return avatarColors[charSum % avatarColors.length];
 }
 
 // ── كارت الفريق ──────────────────────────────────────────────
@@ -158,7 +167,7 @@ function TeamCard({ team, onEdit, onDelete }) {
             boxShadow: `0 4px 16px rgba(0,0,0,0.15)`,
           }}
         >
-          {team.name[0]}
+          {team.name ? team.name[0] : "?"}
         </Avatar>
 
         {/* اسم الفريق */}
@@ -180,7 +189,7 @@ function TeamCard({ team, onEdit, onDelete }) {
           >
             <UserOutlined style={{ color: "#94a3b8", fontSize: 12 }} />
             <Text style={{ color: "#64748b", fontSize: 13 }}>
-              {team.captainName}
+              {team.captainName || "بدون كابتن"}
             </Text>
           </div>
         </div>
@@ -211,20 +220,6 @@ function TeamCard({ team, onEdit, onDelete }) {
           </Text>
         </div>
 
-        {/* شارة */}
-        {/* <Tag
-          style={{
-            background: "#eef2ff",
-            color: "#4f7df3",
-            border: "none",
-            borderRadius: 20,
-            padding: "2px 12px",
-            fontSize: 12,
-          }}
-        >
-          #{team.id}
-        </Tag> */}
-
         <Button
           type="primary"
           icon={<EyeOutlined />}
@@ -248,12 +243,29 @@ function TeamCard({ team, onEdit, onDelete }) {
 
 // ── الصفحة الرئيسية ───────────────────────────────────────────
 export default function TeamsPage() {
-  const [teams, setTeams] = useState(initialTeams);
+  const [teams, setTeams] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTeam, setEditingTeam] = useState(null);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
+
+  // جلب البيانات عند التحميل
+  useEffect(() => {
+    fetchTeams();
+  }, []);
+
+  const fetchTeams = async () => {
+    setLoading(true);
+    const res = await getTeamsAction();
+    if (res.success) {
+      setTeams(res.data);
+    } else {
+      messageApi.error(res.error);
+    }
+    setLoading(false);
+  };
 
   // البحث
   const filtered = useMemo(
@@ -261,8 +273,8 @@ export default function TeamsPage() {
       teams.filter(
         (t) =>
           t.name.includes(search) ||
-          t.captainName.includes(search) ||
-          t.phone.includes(search)
+          (t.captainName && t.captainName.includes(search)) ||
+          (t.phone && t.phone.includes(search))
       ),
     [teams, search]
   );
@@ -282,33 +294,41 @@ export default function TeamsPage() {
   }
 
   // الحفظ (إضافة أو تعديل)
-  function handleSave() {
-    form.validateFields().then((values) => {
+  async function handleSave() {
+    try {
+      const values = await form.validateFields();
+      setLoading(true);
+      
+      let res;
       if (editingTeam) {
-        setTeams((prev) =>
-          prev.map((t) =>
-            t.id === editingTeam.id ? { ...t, ...values } : t
-          )
-        );
-        messageApi.success("تم تعديل الفريق بنجاح");
+        res = await updateTeamAction(editingTeam.id, values);
       } else {
-        const newTeam = {
-          id: Date.now(),
-          logo: null,
-          ...values,
-        };
-        setTeams((prev) => [...prev, newTeam]);
-        messageApi.success("تم إضافة الفريق بنجاح");
+        res = await createTeamAction(values);
       }
-      setIsModalOpen(false);
-      form.resetFields();
-    });
+
+      if (res.success) {
+        messageApi.success(editingTeam ? "تم تعديل البيانات" : "تمت الإضافة بنجاح ✓");
+        setIsModalOpen(false);
+        fetchTeams();
+      } else {
+        messageApi.error(res.error);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
   }
 
   // الحذف
-  function handleDelete(id) {
-    setTeams((prev) => prev.filter((t) => t.id !== id));
-    messageApi.success("تم حذف الفريق");
+  async function handleDelete(id) {
+    const res = await deleteTeamAction(id);
+    if (res.success) {
+      setTeams((prev) => prev.filter((t) => t.id !== id));
+      messageApi.success("تم حذف الفريق بنجاح");
+    } else {
+      messageApi.error(res.error);
+    }
   }
 
   return (

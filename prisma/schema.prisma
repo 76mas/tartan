@@ -1,138 +1,121 @@
-// =============================================================
-//  PRISMA SCHEMA — Tartan Project
-//  Provider: PostgreSQL
-//
-//  ✅  Prisma 7+: لا تضع url هنا — انتقلت إلى prisma.config.ts
-//  ✅  في Runtime: يتم تمرير الـ URL مباشرة في PrismaClient
-//      عبر خاصية datasourceUrl (انظر src/lib/prisma.ts)
-// =============================================================
-
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+  binaryTargets   = ["native", "windows"]
 }
 
 datasource db {
   provider = "postgresql"
 }
 
-// ─────────────────────────────────────────────────────────────
-//  ضع موديلاتك هنا ↓  (SuperAdmin, Court, Booking … إلخ)
-// ─────────────────────────────────────────────────────────────
-
 model Admin {
-  id        String   @id @default(cuid())
-  username  String   @unique
-  password  String
-  name      String?
+  id       String  @id @default(cuid())
+  username String  @unique
+  password String
+  name     String?
 }
 
-// 1. صاحب الملعب (المدير)
 model Owner {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  password  String
-  phone     String?
-  name      String?
-  courtName String?  // اسم الملعب
-  hourlyRate Float   @default(25000) // سعر الساعة الافتراضي
-  logo      String?
-  
+  id          String       @id @default(cuid())
+  email       String       @unique
+  password    String
+  name        String?
+  courtName   String?
+  hourlyRate  Float        @default(25000)
+  logo        String?
+  phone       String?
+  location    String?
   bookings    Booking[]
-  tournaments Tournament[]
-  teams       Team[]
   expenses    Expense[]
+  players     Player[]
   revenues    Revenue[]
+  teams       Team[]
+  tournaments Tournament[]
 }
 
-// 6. المصروفات
 model Expense {
   id          String   @id @default(cuid())
-  title       String   // اسم المصروف (كهرباء، مياه، عمال...)
-  amount      Float    // المبلغ
+  title       String
+  amount      Float
   date        DateTime @default(now())
-  description String?  // ملاحظات
-  
+  description String?
   ownerId     String
   owner       Owner    @relation(fields: [ownerId], references: [id])
 }
 
-// 7. الإيرادات
 model Revenue {
   id          String   @id @default(cuid())
-  source      String   // مصدر الإيراد (حجز، بطولة...)
-  amount      Float    // المبلغ
+  source      String
+  amount      Float
   date        DateTime @default(now())
-  description String?  // ملاحظات
-  
+  description String?
   ownerId     String
   owner       Owner    @relation(fields: [ownerId], references: [id])
 }
 
-// 2. الحجوزات اليومية (الجدول)
 model Booking {
-  id          String   @id @default(cuid())
-  teamName    String
-  phone       String
-  startTime   DateTime
-  endTime     DateTime
-  totalPrice  Float
-  status      String   @default("confirmed") // confirmed, cancelled, completed
-  note        String?
-  
-  ownerId     String
-  owner       Owner    @relation(fields: [ownerId], references: [id])
+  id         String   @id @default(cuid())
+  phone      String
+  startTime  DateTime
+  endTime    DateTime
+  totalPrice Float
+  status     String   @default("confirmed")
+  note       String?
+  ownerId    String
+  team1      String
+  team2      String?
+  owner      Owner    @relation(fields: [ownerId], references: [id])
 }
 
-// 3. الفرق المشاركة في البطولات
 model Team {
-  id          String   @id @default(cuid())
+  id          String  @id @default(cuid())
   name        String
   captainName String?
   phone       String?
   logo        String?
+  ownerId     String
   players     Json?
-  
-  ownerId     String
-  owner       Owner    @relation(fields: [ownerId], references: [id])
-  
-  matchesA    Match[]  @relation("TeamA")
-  matchesB    Match[]  @relation("TeamB")
-  winners     Match[]  @relation("Winner")
+  matchesA    Match[] @relation("TeamA")
+  matchesB    Match[] @relation("TeamB")
+  winners     Match[] @relation("Winner")
+  owner       Owner   @relation(fields: [ownerId], references: [id])
 }
 
-// 4. البطولات
+model Player {
+  id       String  @id @default(cuid())
+  name     String
+  phone    String?
+  teamName String?
+  note     String?
+  role     String?
+  ownerId  String
+  owner    Owner   @relation(fields: [ownerId], references: [id])
+}
+
 model Tournament {
-  id          String   @id @default(cuid())
-  name        String
-  type        String   @default("knockout") // knockout (خروج مغلوب) or league (نقاط)
-  status      String   @default("draft")    // draft, active, finished
-  startDate   DateTime?
-  
-  ownerId     String
-  owner       Owner    @relation(fields: [ownerId], references: [id])
-  matches     Match[]
+  id        String    @id @default(cuid())
+  name      String
+  type      String    @default("knockout")
+  status    String    @default("draft")
+  startDate DateTime?
+  ownerId   String
+  matches   Match[]
+  owner     Owner     @relation(fields: [ownerId], references: [id])
 }
 
-// 5. المباريات (خارطة البطولة)
 model Match {
-  id            String   @id @default(cuid())
-  round         Int      @default(1) // دور الـ 16 (1), ربع نهائي (2)...
-  matchOrder    Int      // ترتيب المباراة في الدور (لأغراض الرسم)
-  
-  teamAId       String?
-  teamA         Team?    @relation("TeamA", fields: [teamAId], references: [id])
-  
-  teamBId       String?
-  teamB         Team?    @relation("TeamB", fields: [teamBId], references: [id])
-  
-  scoreA        Int      @default(0)
-  scoreB        Int      @default(0)
-  
-  winnerId      String?
-  winner        Team?    @relation("Winner", fields: [winnerId], references: [id])
-  
-  nextMatchId   String?  // المباراة القادمة للفائز (لبناء الخارطة)
-  
-  tournamentId  String
-  tournament    Tournament @relation(fields: [tournamentId], references: [id])
+  id           String     @id @default(cuid())
+  round        Int        @default(1)
+  matchOrder   Int
+  teamAId      String?
+  teamBId      String?
+  scoreA       Int        @default(0)
+  scoreB       Int        @default(0)
+  winnerId     String?
+  nextMatchId  String?
+  tournamentId String
+  teamA        Team?      @relation("TeamA", fields: [teamAId], references: [id])
+  teamB        Team?      @relation("TeamB", fields: [teamBId], references: [id])
+  tournament   Tournament @relation(fields: [tournamentId], references: [id])
+  winner       Team?      @relation("Winner", fields: [winnerId], references: [id])
 }

@@ -18,7 +18,12 @@ import {
   TrophyOutlined,
   EditOutlined,
 } from "@ant-design/icons";
-import { getTournaments, saveTournaments, advanceWinner, assignTeamToSlot } from "@/lib/tournamentStore";
+import { 
+    getTournamentByIdAction, 
+    updateMatchResultAction, 
+    assignTeamToMatchAction 
+} from "../action";
+import { getTeamsAction } from "../../teams/action";
 
 const { Title, Text } = Typography;
 
@@ -46,8 +51,8 @@ function DraftSlot({ name, availableTeams, onSelect, color }) {
         style={{ width: "100%", borderRadius: 8 }}
         showSearch
         optionFilterProp="label"
-        options={availableTeams.map(tm => ({ value: tm, label: tm }))}
-        onChange={onSelect}
+        options={availableTeams.map(tm => ({ value: tm.id, label: tm.name }))}
+        onChange={(val) => onSelect(val)}
         onClick={e => e.stopPropagation()}
       />
     </div>
@@ -229,21 +234,28 @@ export default function BracketPage() {
   const { id } = useParams();
   const router = useRouter();
   const [t, setT] = useState(null);
+  const [allTeams, setAllTeams] = useState([]);
   const [editing, setEditing] = useState(null); // المباراة المفتوحة في الـ Modal
-  const [editCtx, setEditCtx] = useState(null); // { roundIdx, matchIdx }
   const [form] = Form.useForm();
   const [msg, ctx] = message.useMessage();
   const SLOT_BASE = 110;
 
   useEffect(() => {
-    const found = getTournaments().find((x) => x.id === id);
-    setT(found ?? null);
+    fetchTournament();
   }, [id]);
 
+  const fetchTournament = async () => {
+    const [res, teamsRes] = await Promise.all([
+        getTournamentByIdAction(id),
+        getTeamsAction()
+    ]);
+    if (res.success) setT(res.data);
+    if (teamsRes.success) setAllTeams(teamsRes.data);
+  };
+
   // ── فتح Modal إدخال النتيجة ──
-  function openEdit(match, roundIdx, matchIdx) {
+  function openEdit(match) {
     setEditing(match);
-    setEditCtx({ roundIdx, matchIdx });
     form.setFieldsValue({
       score1: match.score1 ?? null,
       score2: match.score2 ?? null,
@@ -251,16 +263,10 @@ export default function BracketPage() {
   }
 
   // ── حفظ النتيجة ──
-  function handleSave(values) {
+  const handleSave = async (values) => {
     const { score1, score2 } = values;
-    const { roundIdx, matchIdx } = editCtx;
 
-    if (
-      score1 === null ||
-      score1 === undefined ||
-      score2 === null ||
-      score2 === undefined
-    ) {
+    if (score1 === null || score2 === null) {
       msg.error("أدخل نتيجة الفريقَين");
       return;
     }
@@ -270,37 +276,32 @@ export default function BracketPage() {
     }
 
     const winner = score1 > score2 ? editing.team1 : editing.team2;
-    const updated = advanceWinner(
-      id,
-      roundIdx,
-      matchIdx,
-      winner,
-      score1,
-      score2,
-    );
-    setT({ ...updated });
-    setEditing(null);
-    msg.success(`🏆 ${winner} فاز بنتيجة ${score1} - ${score2}`);
-    const fin = updated.rounds[updated.rounds.length - 1].matches[0];
-    if (fin.winner) msg.success(`🎉 البطل: ${fin.winner}`, 4);
-  }
+    msg.loading({ content: "جاري حفظ النتيجة...", key: "save" });
+    const res = await updateMatchResultAction(editing.id, winner, score1, score2);
+    
+    if (res.success) {
+        msg.success({ content: `🏆 ${winner} فاز بنتيجة ${score1} - ${score2}`, key: "save" });
+        setEditing(null);
+        fetchTournament();
+    } else {
+        msg.error({ content: res.error, key: "save" });
+    }
+  };
 
   // ── اختيار فائز يدوي عند التعادل ──
-  function forceWinner(team) {
-    const { score1, score2 } = form.getFieldsValue();
-    const { roundIdx, matchIdx } = editCtx;
-    const updated = advanceWinner(
-      id,
-      roundIdx,
-      matchIdx,
-      team,
-      score1 ?? 0,
-      score2 ?? 0,
-    );
-    setT({ ...updated });
-    setEditing(null);
-    msg.success(`✓ ${team} الفائز بالتعادل`);
-  }
+  const forceWinner = async (teamName) => {
+    const { score1 = 0, score2 = 0 } = form.getFieldsValue();
+    msg.loading({ content: "جاري حفظ النتيجة...", key: "save" });
+    const res = await updateMatchResultAction(editing.id, teamName, score1, score2);
+    
+    if (res.success) {
+        msg.success({ content: `✓ ${teamName} الفائز بالتعادل`, key: "save" });
+        setEditing(null);
+        fetchTournament();
+    } else {
+        msg.error({ content: res.error, key: "save" });
+    }
+  };
 
   if (!t)
     return (
@@ -312,38 +313,32 @@ export default function BracketPage() {
   const isDraft = t.status === "draft";
   const champion = t.rounds[t.rounds.length - 1].matches[0].winner;
 
-  // الفرق المعيّنة بالفعل في الخانات
-  const usedTeams = isDraft
-    ? t.rounds[0].matches.flatMap(m => [m.team1, m.team2]).filter(Boolean)
+  // الفرق المتاحة للاختيار (لم يتم تحديدها بعد في أي مباراة بالدور الأول)
+  // ملاحظة: t.teams يحتوي على أسماء الفرق المختارة عند الإنشاء
+  const usedTeamIds = isDraft
+    ? t.rounds[0].matches.flatMap(m => [m.teamAId, m.teamBId]).filter(Boolean)
     : [];
-  // الفرق المتاحة (غير معيّنة بعد)
-  const availableTeams = isDraft
-    ? t.teams.filter(tm => !usedTeams.includes(tm))
-    : [];
-  const assignedCount = usedTeams.length;
+  
+  // الفرق المتاحة هي التي تنتمي للمالك وتم اختيارها لهذه البطولة ولم توزع بعد
+  const availableTeams = allTeams.filter(tm => !usedTeamIds.includes(tm.id));
+
+  const assignedCount = usedTeamIds.length;
 
   // ── تعيين فريق في خانة (وضع المسودة) ──
-  function handleAssign(roundIdx, matchIdx, slot, teamName) {
-    if (teamName === null) {
-      // إعادة تعيين (إزالة الفريق من الخانة)
-      const all = getTournaments();
-      const tr = all.find(x => x.id === id);
-      if (tr) {
-        const match = tr.rounds[roundIdx].matches[matchIdx];
-        if (slot === 1) match.team1 = null;
-        else            match.team2 = null;
-        tr.status = "draft";
-        saveTournaments(all);
-        setT({ ...tr });
-      }
-      return;
+  const handleAssign = async (matchId, slot, teamId) => {
+    if (teamId === null) {
+        // لتفريغ الخانة سنحتاج لاكشن خاص أو تمرير null
+        // حالياً سنكتفي بالتعيين
+        return;
     }
-    const updated = assignTeamToSlot(id, roundIdx, matchIdx, slot, teamName);
-    if (updated) {
-      setT({ ...updated });
-      if (updated.status === "active") msg.success("✓ اكتملت التشكيلة — يمكنك الآن إدخال النتائج!");
+    const res = await assignTeamToMatchAction(matchId, slot, teamId);
+    if (res.success) {
+      msg.success("تم تعيين الفريق");
+      fetchTournament();
+    } else {
+      msg.error(res.error);
     }
-  }
+  };
 
   return (
     <>
@@ -404,13 +399,6 @@ export default function BracketPage() {
               : "✏️ اضغط على زر القلم (🔵) أعلى كل مباراة جاهزة لإدخال نتيجتها — الفائز يتقدم تلقائياً للدور التالي"
             }
           </Text>
-          {isDraft && (
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {availableTeams.map(tm => (
-                <Tag key={tm} style={{ background: "#eef2ff", color: "#4f7df3", border: "none", borderRadius: 20, fontSize: 11 }}>{tm}</Tag>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
@@ -478,7 +466,7 @@ export default function BracketPage() {
                         onEdit={(m) => openEdit(m, rIdx, mIdx)}
                         isDraft={isDraft && rIdx === 0}
                         availableTeams={availableTeams}
-                        onAssign={(slot, team) => handleAssign(rIdx, mIdx, slot, team)}
+                        onAssign={(slot, teamId) => handleAssign(match.id, slot, teamId)}
                       />
                     </div>
                   ))}
