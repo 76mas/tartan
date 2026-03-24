@@ -229,7 +229,7 @@ export default function DashboardPage() {
       {/* ─── بطاقات الإحصائيات ─── */}
       <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
         {statsCards.map((card, i) => (
-          <Col xs={24} sm={12} lg={6} key={i} className="text-right">
+          <Col xs={12} sm={12} lg={6} key={i}>
             <Card
               bordered={false}
               loading={loading}
@@ -239,29 +239,42 @@ export default function DashboardPage() {
                 overflow: "hidden",
                 height: "100%",
               }}
-              styles={{ body: { padding: "20px 24px" } }}
+              styles={{ body: { padding: "16px 14px" } }}
             >
               <div
                 style={{
                   display: "flex",
-                  height: "100%",
                   alignItems: "center",
                   justifyContent: "space-between",
+                  gap: 8,
                 }}
               >
-                <div>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <Text
                     style={{
                       color: "#94a3b8",
-                      fontSize: 13,
+                      fontSize: 12,
                       display: "block",
-                      marginBottom: 8,
+                      marginBottom: 4,
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
                     }}
                   >
                     {card.title}
                   </Text>
                   {card.isText ? (
-                    <Text strong style={{ fontSize: 20, color: "#1e293b" }}>
+                    <Text
+                      strong
+                      style={{
+                        fontSize: "clamp(14px, 4vw, 18px)",
+                        color: "#1e293b",
+                        display: "block",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
                       {card.value}
                     </Text>
                   ) : (
@@ -270,33 +283,33 @@ export default function DashboardPage() {
                       suffix={
                         <span
                           style={{
-                            fontSize: 13,
+                            fontSize: 11,
                             color: "#94a3b8",
-                            marginRight: 4,
+                            marginRight: 2,
                           }}
                         >
                           {card.suffix}
                         </span>
                       }
                       valueStyle={{
-                        fontSize: 26,
-                        fontWeight: 700,
+                        fontSize: "clamp(18px, 5vw, 24px)",
+                        fontWeight: 800,
                         color: "#1e293b",
-                        lineHeight: 1,
+                        lineHeight: 1.1,
                       }}
                     />
                   )}
                 </div>
                 <div
                   style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 14,
+                    width: "clamp(32px, 10vw, 48px)",
+                    height: "clamp(32px, 10vw, 48px)",
+                    borderRadius: 12,
                     background: card.bg,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: 22,
+                    fontSize: "clamp(16px, 5vw, 20px)",
                     color: card.color,
                     flexShrink: 0,
                   }}
