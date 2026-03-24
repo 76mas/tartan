@@ -592,6 +592,23 @@ export default function DashboardLayout({ children }) {
                 <Text strong style={{ fontSize: 11, color: pathname === item.key ? "#4f7df3" : "#1e293b" }}>{item.label}</Text>
               </Link>
             ))}
+            
+            <button 
+              onClick={() => {
+                setIsMoreModalOpen(false);
+                setLogoutModal(true);
+              }}
+              style={{
+                display: "flex", flexDirection: "column", alignItems: "center", 
+                justifyContent: "center", gap: 8, padding: "16px 8px",
+                background: "#fef2f2",
+                borderRadius: 12, border: "1px solid #fee2e2",
+                cursor: "pointer", transition: "all .2s"
+              }}
+            >
+              <div style={{ fontSize: 22, color: "#ef4444" }}><LogoutOutlined /></div>
+              <Text strong style={{ fontSize: 11, color: "#ef4444" }}>خروج</Text>
+            </button>
           </div>
         </Modal>
 
