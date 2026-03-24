@@ -505,14 +505,7 @@ export default function BookingPage() {
                 </div>
 
                 {/* ─── إحصائيات ─── */}
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 12,
-                    marginBottom: 20,
-                    flexWrap: "wrap",
-                  }}
-                >
+                <Row gutter={[12, 12]} style={{ marginBottom: 20 }}>
                   {[
                     {
                       label: "إجمالي الحجوزات",
@@ -547,62 +540,76 @@ export default function BookingPage() {
                       icon: <SwapOutlined />,
                     },
                   ].map((s, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        flex: "1 1 180px",
-                        background: "#fff",
-                        borderRadius: 16,
-                        padding: "16px 20px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 14,
-                        boxShadow: "0 4px 12px rgba(0,0,0,.03)",
-                      }}
-                    >
+                    <Col xs={12} sm={12} lg={6} key={i}>
                       <div
                         style={{
-                          width: 44,
-                          height: 44,
-                          borderRadius: 12,
-                          background: s.bg,
+                          background: "#fff",
+                          borderRadius: 16,
+                          padding: "14px 16px",
                           display: "flex",
                           alignItems: "center",
-                          justifyContent: "center",
-                          color: s.color,
-                          fontSize: 20,
-                          flexShrink: 0,
+                          gap: 10,
+                          boxShadow: "0 4px 12px rgba(0,0,0,.03)",
+                          height: "100%",
                         }}
                       >
-                        {s.icon}
-                      </div>
-                      <div>
-                        <Text
+                        <div
                           style={{
-                            color: "#94a3b8",
-                            fontSize: 12,
-                            display: "block",
+                            width: "clamp(32px, 8vw, 44px)",
+                            height: "clamp(32px, 8vw, 44px)",
+                            borderRadius: 10,
+                            background: s.bg,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            color: s.color,
+                            fontSize: "clamp(16px, 4vw, 20px)",
+                            flexShrink: 0,
                           }}
                         >
-                          {s.label}
-                        </Text>
-                        <Text strong style={{ fontSize: 20, color: "#1e293b" }}>
-                          {s.value}
-                          <span
+                          {s.icon}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <Text
                             style={{
-                              fontSize: 12,
                               color: "#94a3b8",
-                              fontWeight: 400,
-                              marginRight: 4,
+                              fontSize: 11,
+                              display: "block",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
                             }}
                           >
-                            {s.suffix}
-                          </span>
-                        </Text>
+                            {s.label}
+                          </Text>
+                          <Text
+                            strong
+                            style={{
+                              fontSize: "clamp(14px, 4vw, 18px)",
+                              color: "#1e293b",
+                              display: "block",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {s.value}
+                            <span
+                              style={{
+                                fontSize: 10,
+                                color: "#94a3b8",
+                                fontWeight: 400,
+                                marginRight: 2,
+                              }}
+                            >
+                              {s.suffix}
+                            </span>
+                          </Text>
+                        </div>
                       </div>
-                    </div>
+                    </Col>
                   ))}
-                </div>
+                </Row>
 
                 {/* ─── منتقي التاريخ ─── */}
                 <div
@@ -755,67 +762,50 @@ export default function BookingPage() {
                             }}
                           >
                             {dayBookings.map((b, i) => {
-                              const s =
-                                STATUS_MAP[b.status] ?? STATUS_MAP.confirmed;
+                              const s = STATUS_MAP[b.status] ?? STATUS_MAP.confirmed;
                               const isActive = detailBooking?.id === b.id;
                               return (
                                 <div
                                   key={b.id}
-                                  onClick={() =>
-                                    setDetailBooking(isActive ? null : b)
-                                  }
+                                  onClick={() => setDetailBooking(isActive ? null : b)}
                                   style={{
                                     display: "flex",
                                     alignItems: "center",
                                     gap: 12,
-                                    padding: "14px 18px",
+                                    padding: "12px 16px",
                                     borderRadius: 14,
                                     background: isActive ? s.bg : "#fcfdfe",
                                     border: `1.5px solid ${isActive ? s.color : "#f1f5f9"}`,
                                     cursor: "pointer",
+                                    flexWrap: "wrap",
                                   }}
                                 >
-                                  <Text
-                                    style={{
-                                      color: "#94a3b8",
-                                      fontWeight: 700,
-                                    }}
-                                  >
-                                    {i + 1}
-                                  </Text>
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: 10,
-                                      flex: 1,
-                                    }}
-                                  >
-                                    <Avatar
-                                      size={34}
-                                      style={{ background: s.color }}
-                                    >
+                                  <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 200px", minWidth: 0 }}>
+                                    <Text style={{ color: "#94a3b8", fontWeight: 700, fontSize: 12, flexShrink: 0 }}>
+                                      {i + 1}
+                                    </Text>
+                                    <Avatar size={32} style={{ background: s.color, flexShrink: 0 }}>
                                       {b.team1?.[0]}
                                     </Avatar>
-                                    <Text strong>{b.team1}</Text>
-                                    <Tag>VS</Tag>
-                                    <Text strong>
-                                      {b.team2 || "فريق خارجي"}
-                                    </Text>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flex: 1 }}>
+                                      <Text strong style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100px" }}>
+                                        {b.team1}
+                                      </Text>
+                                      <Tag style={{ fontSize: 10, margin: 0 }}>VS</Tag>
+                                      <Text strong style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100px" }}>
+                                        {b.team2 || "فريق خارجي"}
+                                      </Text>
+                                    </div>
                                   </div>
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      gap: 16,
-                                      alignItems: "center",
-                                    }}
-                                  >
-                                    <Text style={{ fontSize: 13 }}>
-                                      <ClockCircleOutlined />{" "}
-                                      {fmtTime(b.startTime)} -{" "}
-                                      {fmtTime(b.endTime)}
+
+                                  <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flex: "1 1 auto" }}>
+                                    <Text style={{ fontSize: 12, color: "#64748b", whiteSpace: "nowrap" }}>
+                                      <ClockCircleOutlined style={{ marginLeft: 4 }} />
+                                      {fmtTime(b.startTime)} - {fmtTime(b.endTime)}
                                     </Text>
-                                    <Tag color={s.color}>{s.label}</Tag>
+                                    <Tag color={s.color} style={{ margin: 0, fontSize: 11, borderRadius: 6, paddingInline: 8 }}>
+                                      {s.label}
+                                    </Tag>
                                   </div>
                                 </div>
                               );
@@ -851,6 +841,31 @@ export default function BookingPage() {
                         <Text style={{ display: "block", marginTop: 12 }}>
                           السعر: {detailBooking.totalPrice.toLocaleString()} د.ع
                         </Text>
+                        
+                        <div style={{ marginTop: 20 }}>
+                          <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 8 }}>تغيير الحالة:</Text>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                             {Object.entries(STATUS_MAP).map(([key, s]) => (
+                               <Button 
+                                 key={key}
+                                 size="small"
+                                 onClick={() => handleStatusChange(detailBooking.id, key)}
+                                 style={{ 
+                                   flex: 1, 
+                                   fontSize: 12,
+                                   borderRadius: 8,
+                                   background: detailBooking.status === key ? s.color : "#fff",
+                                   color: detailBooking.status === key ? "#fff" : s.color,
+                                   border: `1.5px solid ${s.color}`,
+                                   opacity: detailBooking.status === key ? 1 : 0.7
+                                 }}
+                               >
+                                 {s.label}
+                               </Button>
+                             ))}
+                          </div>
+                        </div>
+
                         <Divider style={{ margin: "16px 0" }} />
                         <div style={{ display: "flex", gap: 10 }}>
                           <Button
@@ -1113,12 +1128,34 @@ export default function BookingPage() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item
-            name="totalPrice"
-            label="السعر"
-            rules={[{ required: true }]}
-          >
-            <InputNumber style={{ width: "100%" }} />
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item
+                name="totalPrice"
+                label="السعر"
+                rules={[{ required: true }]}
+              >
+                <InputNumber style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="status"
+                label="الحالة"
+                rules={[{ required: true }]}
+              >
+                <Select>
+                  {Object.entries(STATUS_MAP).map(([key, s]) => (
+                    <Select.Option key={key} value={key}>
+                      <Badge color={s.color} text={s.label} />
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="note" label="ملاحظات">
+            <Input.TextArea rows={2} />
           </Form.Item>
         </Form>
       </Modal>
