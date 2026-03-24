@@ -20,6 +20,7 @@ import {
   LogoutOutlined,
   ExclamationCircleOutlined,
   LoadingOutlined,
+  EllipsisOutlined,
 } from "@ant-design/icons";
 import Link from "next/link";
 
@@ -240,6 +241,7 @@ export default function DashboardLayout({ children }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [logoutModal, setLogoutModal] = useState(false);
+  const [isMoreModalOpen, setIsMoreModalOpen] = useState(false);
 
   const [owner, setOwner] = useState(null);
 
@@ -525,7 +527,11 @@ export default function DashboardLayout({ children }) {
         {/* ─── Bottom Navigation — موبايل ─── */}
         <nav className="bottom-nav">
           <div className="bottom-nav-inner">
-            {navItems.map((item) => (
+            {[
+              navItems.find(item => item.key === "/"),
+              navItems.find(item => item.key === "/booking"),
+              navItems.find(item => item.key === "/tournament"),
+            ].filter(Boolean).map((item) => (
               <Link
                 key={item.key}
                 href={item.href}
@@ -535,8 +541,59 @@ export default function DashboardLayout({ children }) {
                 <span className="bnav-label">{item.label}</span>
               </Link>
             ))}
+            
+            <button 
+              className={`bnav-item${["/revenues", "/expenses", "/teams", "/players", "/settings"].includes(pathname) ? " active" : ""}`}
+              onClick={() => setIsMoreModalOpen(true)}
+            >
+              <span className="bnav-icon"><EllipsisOutlined /></span>
+              <span className="bnav-label">المزيد</span>
+            </button>
           </div>
         </nav>
+
+        {/* ─── موديل المزيد (الموبايل) ─── */}
+        <Modal
+          title={null}
+          open={isMoreModalOpen}
+          onCancel={() => setIsMoreModalOpen(false)}
+          footer={null}
+          centered
+          width={340}
+          styles={{ body: { padding: "24px 16px" } }}
+          style={{ direction: "rtl" }}
+        >
+          <div style={{ textAlign: "center", marginBottom: 20 }}>
+            <Title level={5} style={{ margin: 0 }}>القائمة الإضافية</Title>
+            <Text type="secondary" style={{ fontSize: 12 }}>اختر الوجهة التي تريد الذهاب إليها</Text>
+          </div>
+          
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
+            {[
+              navItems.find(item => item.key === "/revenues"),
+              navItems.find(item => item.key === "/expenses"),
+              navItems.find(item => item.key === "/teams"),
+              navItems.find(item => item.key === "/players"),
+              navItems.find(item => item.key === "/settings"),
+            ].filter(Boolean).map(item => (
+              <Link 
+                key={item.key}
+                href={item.href}
+                onClick={() => setIsMoreModalOpen(false)}
+                style={{
+                  display: "flex", flexDirection: "column", alignItems: "center", 
+                  justifyContent: "center", gap: 8, padding: "16px 8px",
+                  background: pathname === item.key ? "#eef2ff" : "#f8fafc",
+                  borderRadius: 12, border: `1px solid ${pathname === item.key ? "#4f7df3" : "#f1f5f9"}`,
+                  textDecoration: "none", transition: "all .2s"
+                }}
+              >
+                <div style={{ fontSize: 22, color: pathname === item.key ? "#4f7df3" : "#64748b" }}>{item.icon}</div>
+                <Text strong style={{ fontSize: 11, color: pathname === item.key ? "#4f7df3" : "#1e293b" }}>{item.label}</Text>
+              </Link>
+            ))}
+          </div>
+        </Modal>
 
         {/* ─── موديل تسجيل الخروج ─── */}
         <Modal

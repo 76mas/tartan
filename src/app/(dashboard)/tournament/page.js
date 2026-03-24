@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import {
   Typography, Button, Modal, Form, Input, Select, Tag,
   Popconfirm, message, Radio, Empty,
+  Skeleton, Row, Col
 } from "antd";
 import {
   PlusOutlined, TrophyOutlined, TeamOutlined, DeleteOutlined,
@@ -36,6 +37,7 @@ export default function TournamentPage() {
   const [teams, setTeams]     = useState([]);
   const [open, setOpen]       = useState(false);
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [form]                = Form.useForm();
   const [messageApi, ctx]     = message.useMessage();
   const [placement, setPlacement] = useState("random");
@@ -44,18 +46,18 @@ export default function TournamentPage() {
   const watchTeams = Form.useWatch("teams", form) ?? [];
 
   useEffect(() => { 
-    fetchData(); 
+    fetchData(true); 
   }, []);
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     const [tRes, teamsRes] = await Promise.all([
         getTournamentsAction(),
         getTeamsAction()
     ]);
     if (tRes.success) setList(tRes.data);
     if (teamsRes.success) setTeams(teamsRes.data);
-    setLoading(false);
+    if (showLoading) setLoading(false);
   };
 
   function resetModal() {
@@ -66,7 +68,7 @@ export default function TournamentPage() {
     if (!vals.teams || vals.teams.length !== vals.teamsCount) {
       messageApi.warning(`يجب اختيار ${vals.teamsCount} فريق بالضبط`); return;
     }
-
+    setIsSaving(true);
     messageApi.loading({ content: "جاري إنشاء البطولة...", key: "create" });
     const res = await createTournamentAction({
         name: vals.name,
@@ -83,6 +85,7 @@ export default function TournamentPage() {
     } else {
         messageApi.error({ content: res.error, key: "create" });
     }
+    setIsSaving(false);
   };
 
   const handleDelete = async (id) => {
@@ -113,7 +116,15 @@ export default function TournamentPage() {
 
       {/* الشبكة */}
       {loading ? (
-          <div style={{ textAlign: "center", padding: 80 }}>جاري التحميل...</div>
+        <Row gutter={[16, 16]}>
+          {[...Array(4)].map((_, i) => (
+            <Col xs={12} sm={12} md={8} lg={6} xl={4} key={i}>
+              <div style={{ background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 2px 10px rgba(0,0,0,.06)", padding: 18 }}>
+                <Skeleton active title={{ width: '60%' }} paragraph={{ rows: 3 }} />
+              </div>
+            </Col>
+          ))}
+        </Row>
       ) : list.length === 0 ? (
         <Empty description={<Text style={{ color: "#94a3b8" }}>لا توجد بطولات بعد</Text>} style={{ marginTop: 80 }}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}
@@ -122,7 +133,7 @@ export default function TournamentPage() {
           </Button>
         </Empty>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))", gap: 16 }}>
+        <Row gutter={[16, 16]}>
           {list.map(t => {
             const s   = STATUS[t.status] ?? STATUS.active;
             const pct = progress(t);
@@ -134,71 +145,73 @@ export default function TournamentPage() {
               : null;
 
             return (
-              <div key={t.id} style={{ background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 2px 10px rgba(0,0,0,.06)", display: "flex", flexDirection: "column" }}>
-                <div style={{ height: 4, background: isDraft ? "linear-gradient(90deg,#f59e0b,#ef4444)" : "linear-gradient(90deg,#4f7df3,#7c5cbf)" }} />
+              <Col xs={12} sm={12} md={8} lg={6} xl={4} key={t.id}>
+                <div style={{ background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 2px 10px rgba(0,0,0,.06)", display: "flex", flexDirection: "column", height: "100%" }}>
+                  <div style={{ height: 4, background: isDraft ? "linear-gradient(90deg,#f59e0b,#ef4444)" : "linear-gradient(90deg,#4f7df3,#7c5cbf)" }} />
 
-                <div style={{ padding: 18, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 12 }}>
-                    <div>
-                      <Text strong style={{ fontSize: 15, color: "#1e293b" }}>{t.name}</Text>
-                      <br />
-                      <Tag style={{ marginTop: 4, background: s.bg, color: s.color, border: "none", borderRadius: 20, fontSize: 11 }}>{s.label}</Tag>
-                    </div>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, background: isDraft ? "#fffbeb" : "#eef2ff", display: "flex", alignItems: "center", justifyContent: "center", color: isDraft ? "#f59e0b" : "#4f7df3", fontSize: 20 }}>
-                      {isDraft ? <EditOutlined /> : <TrophyOutlined />}
-                    </div>
-                  </div>
-
-                  <div style={{ display: "flex", gap: 16, marginBottom: 14 }}>
-                    <Text style={{ color: "#64748b", fontSize: 12 }}><TeamOutlined style={{ marginLeft: 4 }} />{t.teamsCount} فريق</Text>
-                    <Text style={{ color: "#64748b", fontSize: 12 }}><UnorderedListOutlined style={{ marginLeft: 4 }} />{t.rounds.length} أدوار</Text>
-                  </div>
-
-                  {isDraft ? (
-                    <div style={{ background: "#fffbeb", borderRadius: 8, padding: "8px 12px", border: "1px solid #fde68a", marginBottom: 10 }}>
-                      <Text style={{ color: "#92400e", fontSize: 12 }}>
-                        ✋ يدوي — تم توزيع {assigned} من {t.teamsCount} فريق
-                      </Text>
-                    </div>
-                  ) : (
-                    <div style={{ marginBottom: 10 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                        <Text style={{ color: "#94a3b8", fontSize: 11 }}>التقدم</Text>
-                        <Text style={{ color: "#4f7df3", fontSize: 11, fontWeight: 600 }}>{pct}%</Text>
+                  <div style={{ padding: 16, flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <Text strong style={{ fontSize: 14, color: "#1e293b", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</Text>
+                        <Tag style={{ marginTop: 4, background: s.bg, color: s.color, border: "none", borderRadius: 20, fontSize: 10 }}>{s.label}</Tag>
                       </div>
-                      <div style={{ height: 6, background: "#f1f5f9", borderRadius: 99 }}>
-                        <div style={{ height: "100%", width: `${pct}%`, background: "linear-gradient(90deg,#4f7df3,#7c5cbf)", borderRadius: 99, transition: "width .4s" }} />
+                      <div style={{ width: 32, height: 32, borderRadius: 8, background: isDraft ? "#fffbeb" : "#eef2ff", display: "flex", alignItems: "center", justifyContent: "center", color: isDraft ? "#f59e0b" : "#4f7df3", fontSize: 16, flexShrink: 0, marginLeft: 8 }}>
+                        {isDraft ? <EditOutlined /> : <TrophyOutlined />}
                       </div>
                     </div>
-                  )}
 
-                  {champion && (
-                    <div style={{ background: "#fffbeb", borderRadius: 8, padding: "8px 12px", border: "1px solid #fde68a", marginBottom: 10 }}>
-                      <Text style={{ color: "#92400e", fontSize: 12 }}>🏆 البطل: <strong>{champion}</strong></Text>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
+                      <Text style={{ color: "#64748b", fontSize: 11 }}><TeamOutlined style={{ marginLeft: 4 }} />{t.teamsCount} فريق</Text>
+                      <Text style={{ color: "#64748b", fontSize: 11 }}><UnorderedListOutlined style={{ marginLeft: 4 }} />{t.rounds.length} أدوار</Text>
                     </div>
-                  )}
-                </div>
 
-                <div style={{ display: "flex", borderTop: "1px solid #f1f5f9" }}>
-                  <Link href={`/tournament/${t.id}`} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "12px 0", color: isDraft ? "#f59e0b" : "#4f7df3", fontWeight: 600, fontSize: 13, textDecoration: "none" }}>
-                    {isDraft ? <><EditOutlined /> وزّع الفرق</> : <><EyeOutlined /> عرض الخارطة</>}
-                  </Link>
-                  <Popconfirm title="حذف البطولة؟" okText="حذف" cancelText="إلغاء" okButtonProps={{ danger: true }} onConfirm={() => handleDelete(t.id)}>
-                    <button style={{ flex: "0 0 44px", display: "flex", alignItems: "center", justifyContent: "center", border: "none", borderRight: "1px solid #f1f5f9", background: "transparent", cursor: "pointer", color: "#ef4444", fontSize: 15 }}>
-                      <DeleteOutlined />
-                    </button>
-                  </Popconfirm>
+                    {isDraft ? (
+                      <div style={{ background: "#fffbeb", borderRadius: 8, padding: "6px 10px", border: "1px solid #fde68a", marginBottom: 10 }}>
+                        <Text style={{ color: "#92400e", fontSize: 10, display: "block" }}>
+                          ✋ {assigned}/{t.teamsCount} فريق
+                        </Text>
+                      </div>
+                    ) : (
+                      <div style={{ marginBottom: 10 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                          <Text style={{ color: "#94a3b8", fontSize: 10 }}>التقدم</Text>
+                          <Text style={{ color: "#4f7df3", fontSize: 10, fontWeight: 600 }}>{pct}%</Text>
+                        </div>
+                        <div style={{ height: 5, background: "#f1f5f9", borderRadius: 99 }}>
+                          <div style={{ height: "100%", width: `${pct}%`, background: "linear-gradient(90deg,#4f7df3,#7c5cbf)", borderRadius: 99, transition: "width .4s" }} />
+                        </div>
+                      </div>
+                    )}
+
+                    {champion && (
+                      <div style={{ background: "#fffbeb", borderRadius: 8, padding: "6px 10px", border: "1px solid #fde68a", marginBottom: 10 }}>
+                        <Text ellipsis style={{ color: "#92400e", fontSize: 10, display: "block" }}>🏆: <strong>{champion}</strong></Text>
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", borderTop: "1px solid #f1f5f9" }}>
+                    <Link href={`/tournament/${t.id}`} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 4, padding: "10px 0", color: isDraft ? "#f59e0b" : "#4f7df3", fontWeight: 600, fontSize: 12, textDecoration: "none", minWidth: 0 }}>
+                      {isDraft ? "وزّع" : "الخارطة"}
+                    </Link>
+                    <Popconfirm title="حذف؟" okText="حذف" cancelText="لا" okButtonProps={{ danger: true }} onConfirm={() => handleDelete(t.id)}>
+                      <button style={{ flex: "0 0 40px", display: "flex", alignItems: "center", justifyContent: "center", border: "none", borderRight: "1px solid #f1f5f9", background: "transparent", cursor: "pointer", color: "#ef4444", fontSize: 14 }}>
+                        <DeleteOutlined />
+                      </button>
+                    </Popconfirm>
+                  </div>
                 </div>
-              </div>
+              </Col>
             );
           })}
-        </div>
+        </Row>
       )}
 
       {/* ─── Modal الإنشاء ─── */}
       <Modal
         title={<Text strong style={{ color: "#1e293b" }}>إنشاء بطولة جديدة</Text>}
         open={open} onOk={() => form.submit()} onCancel={resetModal}
+        confirmLoading={isSaving}
         okText="إنشاء البطولة" cancelText="إلغاء"
         okButtonProps={{ style: { background: "linear-gradient(135deg,#4f7df3,#7c5cbf)", border: "none", borderRadius: 8, fontWeight: 600 } }}
         cancelButtonProps={{ style: { borderRadius: 8 } }}

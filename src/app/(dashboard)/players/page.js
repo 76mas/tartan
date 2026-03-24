@@ -3,7 +3,8 @@ import { useState } from "react";
 import {
   Typography, Button, Table, Modal, Form, Input,
   Select, Space, Tag, Popconfirm, message,
-  Card, Avatar, Row, Col, Statistic, Tooltip
+  Card, Avatar, Row, Col, Statistic, Tooltip,
+  Skeleton
 } from "antd";
 import {
   PlusOutlined, EditOutlined, DeleteOutlined,
@@ -31,6 +32,7 @@ const POSITIONS = [
 export default function PlayersGlobalPage() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [searchText, setSearchText] = useState("");
@@ -39,11 +41,11 @@ export default function PlayersGlobalPage() {
 
   // جلب البيانات عند التحميل
   useEffect(() => {
-    fetchPlayers();
+    fetchPlayers(true);
   }, []);
 
-  const fetchPlayers = async () => {
-    setLoading(true);
+  const fetchPlayers = async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     const res = await getPlayersAction();
     if (res.success) {
       // تحويل أسماء الحقول لتتوافق مع الـ UI
@@ -56,7 +58,7 @@ export default function PlayersGlobalPage() {
     } else {
       messageApi.error(res.error);
     }
-    setLoading(false);
+    if (showLoading) setLoading(false);
   };
 
   const handleAdd = () => {
@@ -82,7 +84,7 @@ export default function PlayersGlobalPage() {
   };
 
   const onFinish = async (values) => {
-    setLoading(true);
+    setIsSaving(true);
     let res;
     if (editingItem) {
       res = await updatePlayerAction(editingItem.id, values);
@@ -97,7 +99,7 @@ export default function PlayersGlobalPage() {
     } else {
       messageApi.error(res.error);
     }
-    setLoading(false);
+    setIsSaving(false);
   };
 
   const filteredData = data.filter(item => 
@@ -189,28 +191,34 @@ export default function PlayersGlobalPage() {
             background: "linear-gradient(135deg, #4f7df3, #7c5cbf)",
             border: "none",
             fontWeight: 600,
-            boxShadow: "0 4px 12px rgba(79,125,243,0.3)"
+            boxShadow: "0 4px 12px rgba(79,125,243,0.3)",
+            width: "100%",
+            maxWidth: 180,
           }}
         >
           تسجيل لاعب جديد
         </Button>
       </div>
 
-      <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col xs={24} sm={12} md={8}>
-          <Card bordered={false} style={{ borderRadius: 16, boxShadow: "0 4px 12px rgba(0,0,0,0.03)" }}>
-            <Statistic
-              title={<Text type="secondary">إجمالي اللاعبين</Text>}
-              value={data.length}
-              valueStyle={{ color: "#4f7df3", fontWeight: 800 }}
-              prefix={<UsergroupAddOutlined style={{ marginLeft: 8 }} />}
-            />
+      <Row gutter={[12, 12]} style={{ marginBottom: 24 }}>
+        <Col xs={12} sm={12} md={8}>
+          <Card bordered={false} style={{ borderRadius: 16, boxShadow: "0 4px 12px rgba(0,0,0,0.03)", height: "100%" }}>
+            {loading ? (
+              <Skeleton active paragraph={{ rows: 1 }} title={{ width: '40%' }} />
+            ) : (
+              <Statistic
+                title={<Text type="secondary">إجمالي اللاعبين</Text>}
+                value={data.length}
+                valueStyle={{ color: "#4f7df3", fontWeight: 800, fontSize: "clamp(18px, 4vw, 24px)" }}
+                prefix={<UsergroupAddOutlined style={{ marginLeft: 8 }} />}
+              />
+            )}
           </Card>
         </Col>
-        <Col xs={24} sm={12} md={16}>
-          <Card bordered={false} style={{ borderRadius: 16, boxShadow: "0 4px 12px rgba(0,0,0,0.03)", display: "flex", alignItems: "center" }}>
+        <Col xs={12} sm={12} md={16}>
+          <Card bordered={false} style={{ borderRadius: 16, boxShadow: "0 4px 12px rgba(0,0,0,0.03)", display: "flex", alignItems: "center", height: "100%", padding: "4px 0" }}>
             <Input
-              placeholder="البحث بالاسم أو رقم الهاتف..."
+              placeholder="البحث بالاسم أو الرقم..."
               prefix={<SearchOutlined style={{ color: "#94a3b8" }} />}
               onChange={e => setSearchText(e.target.value)}
               style={{ borderRadius: 10, height: 40, width: "100%", border: "1px solid #f1f5f9", background: "#f8fafc" }}
@@ -224,6 +232,8 @@ export default function PlayersGlobalPage() {
           columns={columns}
           dataSource={filteredData}
           rowKey="id"
+          loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10 }}
           locale={{ emptyText: "لا يوجد لاعبون مسجلون" }}
         />
@@ -232,6 +242,7 @@ export default function PlayersGlobalPage() {
       <Modal
         title={editingItem ? "تعديل بيانات اللاعب" : "تسجيل لاعب جديد في النظام"}
         open={isModalOpen}
+        confirmLoading={isSaving}
         onOk={() => form.submit()}
         onCancel={() => setIsModalOpen(false)}
         okText="حفظ البيانات"

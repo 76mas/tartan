@@ -240,6 +240,7 @@ export default function TeamDetailsPage() {
               dataSource={players}
               rowKey="id"
               pagination={false}
+              scroll={{ x: 'max-content' }}
               locale={{ emptyText: "لا يوجد لاعبين في التشكيلة بعد" }}
             />
           </Card>

@@ -214,19 +214,22 @@ export default function RevenuesPage() {
             border: "none",
             fontWeight: 600,
             boxShadow: "0 4px 12px rgba(79,125,243,0.3)",
+            width: "100%",
+            maxWidth: 160,
           }}
         >
           إضافة إيراد
         </Button>
       </div>
 
-      <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col xs={24} sm={12} md={8}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 24 }}>
+        <Col xs={12} sm={12} md={8}>
           <Card
             bordered={false}
             style={{
               borderRadius: 16,
               boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
+              height: "100%",
             }}
           >
             <Statistic
@@ -234,24 +237,33 @@ export default function RevenuesPage() {
               value={totalRevenues}
               precision={0}
               suffix="د.ع"
-              valueStyle={{ color: "#10b981", fontWeight: 800 }}
+              valueStyle={{
+                color: "#10b981",
+                fontWeight: 800,
+                fontSize: "clamp(16px, 4vw, 24px)",
+              }}
               prefix={<DollarCircleOutlined style={{ marginLeft: 8 }} />}
             />
           </Card>
         </Col>
-        <Col xs={24} sm={12} md={8}>
+        <Col xs={12} sm={12} md={8}>
           <Card
             bordered={false}
             style={{
               borderRadius: 16,
               boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
+              height: "100%",
             }}
           >
             <Statistic
               title={<Text type="secondary">عدد العمليات</Text>}
               value={data.length}
               suffix="عملية"
-              valueStyle={{ color: "#1e293b", fontWeight: 800 }}
+              valueStyle={{
+                color: "#1e293b",
+                fontWeight: 800,
+                fontSize: "clamp(16px, 4vw, 24px)",
+              }}
               prefix={<CheckCircleOutlined style={{ marginLeft: 8 }} />}
             />
           </Card>
@@ -267,6 +279,7 @@ export default function RevenuesPage() {
           columns={columns}
           dataSource={data}
           rowKey="id"
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 8 }}
           locale={{ emptyText: "لا توجد سجلات إيرادات" }}
         />

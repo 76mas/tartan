@@ -33,10 +33,20 @@ const { Title, Text } = Typography;
 export default function SettingsPage() {
   const [profileForm] = Form.useForm();
   const [fieldForm] = Form.useForm();
+  const [loading, setLoading] = useState(false);
   const [passForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
-  const [loading, setLoading] = useState(false);
   const [owner, setOwner] = useState(null);
+  const [tabPos, setTabPos] = useState("right");
+
+  useEffect(() => {
+    const handleResize = () => {
+      setTabPos(window.innerWidth < 768 ? "top" : "right");
+    };
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   useEffect(() => {
     fetchOwner();
@@ -159,7 +169,7 @@ export default function SettingsPage() {
         }}
       >
         <Tabs
-          tabPosition="right"
+          tabPosition={tabPos}
           className="settings-tabs"
           style={{ minHeight: 500 }}
           items={[
@@ -230,7 +240,7 @@ export default function SettingsPage() {
                     onFinish={onUpdateProfile}
                   >
                     <Row gutter={20}>
-                      <Col span={12}>
+                      <Col xs={24} sm={12}>
                         <Form.Item
                           name="name"
                           label={<Text strong>الاسم الكامل</Text>}
@@ -244,7 +254,7 @@ export default function SettingsPage() {
                           />
                         </Form.Item>
                       </Col>
-                      <Col span={12}>
+                      <Col xs={24} sm={12}>
                         <Form.Item
                           name="email"
                           label={<Text strong>البريد الإلكتروني</Text>}
@@ -258,7 +268,7 @@ export default function SettingsPage() {
                           />
                         </Form.Item>
                       </Col>
-                      <Col span={12}>
+                      <Col xs={24} sm={12}>
                         <Form.Item
                           name="phone"
                           label={<Text strong>رقم الهاتف</Text>}
@@ -326,7 +336,7 @@ export default function SettingsPage() {
                         />
                       </Form.Item>
                       <Row gutter={16}>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                           <Form.Item
                             name="new_password"
                             label={<Text strong>كلمة المرور الجديدة</Text>}
@@ -341,7 +351,7 @@ export default function SettingsPage() {
                             />
                           </Form.Item>
                         </Col>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                           <Form.Item
                             name="confirm_password"
                             label={<Text strong>تأكيد كلمة المرور</Text>}
@@ -405,7 +415,7 @@ export default function SettingsPage() {
                       />
                     </Form.Item>
                     <Row gutter={16}>
-                      <Col span={12}>
+                      <Col xs={24} sm={12}>
                         <Form.Item
                           name="price"
                           label={<Text strong>السعر لكل ساعة (د.ع)</Text>}
@@ -419,7 +429,7 @@ export default function SettingsPage() {
                           />
                         </Form.Item>
                       </Col>
-                      <Col span={12}>
+                      <Col xs={24} sm={12}>
                         <Form.Item name="location" label={<Text strong>موقع الملعب</Text>}>
                           <Input
                             placeholder="بغداد - المنصور"
@@ -458,6 +468,23 @@ export default function SettingsPage() {
           width: 250px;
           margin: 0 !important;
         }
+        @media (max-width: 767px) {
+          .settings-tabs .ant-tabs-nav {
+            width: 100% !important;
+            border-left: none !important;
+            border-bottom: 1px solid #f1f5f9;
+          }
+          .settings-tabs .ant-tabs-nav-list {
+            flex-direction: row !important;
+            width: 100%;
+            overflow-x: auto;
+          }
+          .settings-tabs .ant-tabs-tab {
+            flex: 1;
+            padding: 10px !important;
+            justify-content: center;
+          }
+        }
         .settings-tabs .ant-tabs-tab {
           margin: 0 !important;
           padding: 12px 20px !important;
@@ -472,6 +499,14 @@ export default function SettingsPage() {
           right: auto !important;
           background: linear-gradient(to bottom, #4f7df3, #7c5cbf) !important;
           border-radius: 0 4px 4px 0;
+        }
+        @media (max-width: 767px) {
+           .settings-tabs .ant-tabs-ink-bar {
+            width: 100% !important;
+            height: 3px !important;
+            bottom: 0 !important;
+            top: auto !important;
+           }
         }
         .settings-tabs .ant-tabs-content-holder {
           border-left: none;

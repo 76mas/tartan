@@ -18,6 +18,8 @@ import {
   Col,
   Card,
   Badge,
+  Skeleton,
+  Space,
 } from "antd";
 import {
   PlusOutlined,
@@ -34,7 +36,7 @@ import {
   getTeamsAction,
   createTeamAction,
   updateTeamAction,
-  deleteTeamAction
+  deleteTeamAction,
 } from "./action";
 import { useEffect } from "react";
 
@@ -55,7 +57,9 @@ const avatarColors = [
 function getColor(id) {
   if (!id) return avatarColors[0];
   // استخدام مجموع أكواد الحروف للمعرف النصي لتحديد اللون
-  const charSum = id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const charSum = id
+    .split("")
+    .reduce((acc, char) => acc + char.charCodeAt(0), 0);
   return avatarColors[charSum % avatarColors.length];
 }
 
@@ -241,10 +245,76 @@ function TeamCard({ team, onEdit, onDelete }) {
   );
 }
 
+// ── سكيلتون الكارت (Loading State) ───────────────────────────
+function TeamCardSkeleton() {
+  return (
+    <div
+      style={{
+        background: "#fff",
+        borderRadius: 16,
+        padding: 20,
+        boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          left: 0,
+          height: 4,
+          background: "#f1f5f9",
+          borderRadius: "16px 16px 0 0",
+        }}
+      />
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 12,
+          marginTop: 8,
+        }}
+      >
+        <Skeleton.Avatar active size={72} shape="circle" />
+        <div style={{ textAlign: "center", width: "100%" }}>
+          <Skeleton
+            active
+            paragraph={{ rows: 0 }}
+            title={{ width: "60%", style: { margin: "0 auto" } }}
+          />
+          <Skeleton
+            active
+            paragraph={{ rows: 0 }}
+            title={{ width: "40%", style: { margin: "8px auto 0" } }}
+          />
+        </div>
+        <Skeleton.Button
+          active
+          block
+          style={{ height: 32, borderRadius: 8, marginTop: 8 }}
+        />
+        <Skeleton.Button
+          active
+          style={{
+            height: 36,
+            width: 120,
+            borderRadius: 10,
+            marginTop: 4,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 // ── الصفحة الرئيسية ───────────────────────────────────────────
 export default function TeamsPage() {
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTeam, setEditingTeam] = useState(null);
@@ -253,18 +323,18 @@ export default function TeamsPage() {
 
   // جلب البيانات عند التحميل
   useEffect(() => {
-    fetchTeams();
+    fetchTeams(true);
   }, []);
 
-  const fetchTeams = async () => {
-    setLoading(true);
+  const fetchTeams = async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     const res = await getTeamsAction();
     if (res.success) {
       setTeams(res.data);
     } else {
       messageApi.error(res.error);
     }
-    setLoading(false);
+    if (showLoading) setLoading(false);
   };
 
   // البحث
@@ -274,9 +344,9 @@ export default function TeamsPage() {
         (t) =>
           t.name.includes(search) ||
           (t.captainName && t.captainName.includes(search)) ||
-          (t.phone && t.phone.includes(search))
+          (t.phone && t.phone.includes(search)),
       ),
-    [teams, search]
+    [teams, search],
   );
 
   // فتح Modal الإضافة
@@ -295,10 +365,10 @@ export default function TeamsPage() {
 
   // الحفظ (إضافة أو تعديل)
   async function handleSave() {
+    setIsSaving(true);
     try {
       const values = await form.validateFields();
-      setLoading(true);
-      
+
       let res;
       if (editingTeam) {
         res = await updateTeamAction(editingTeam.id, values);
@@ -307,7 +377,9 @@ export default function TeamsPage() {
       }
 
       if (res.success) {
-        messageApi.success(editingTeam ? "تم تعديل البيانات" : "تمت الإضافة بنجاح ✓");
+        messageApi.success(
+          editingTeam ? "تم تعديل البيانات" : "تمت الإضافة بنجاح ✓",
+        );
         setIsModalOpen(false);
         fetchTeams();
       } else {
@@ -316,7 +388,7 @@ export default function TeamsPage() {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      setIsSaving(false);
     }
   }
 
@@ -359,14 +431,25 @@ export default function TeamsPage() {
           </Text>
         </div>
 
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 10,
+            alignItems: "center",
+            flexGrow: 1,
+            justifyContent: "flex-end",
+            width: "100%",
+            maxWidth: "100%",
+          }}
+        >
           <Input
             placeholder="ابحث باسم الفريق أو الكابتن..."
             prefix={<SearchOutlined style={{ color: "#94a3b8" }} />}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{
-              width: 240,
+              flex: "1 1 200px",
+              maxWidth: 300,
               borderRadius: 10,
               border: "1.5px solid #e8eaf0",
             }}
@@ -384,6 +467,7 @@ export default function TeamsPage() {
               paddingInline: 18,
               fontWeight: 600,
               boxShadow: "0 4px 12px rgba(79,125,243,0.3)",
+              flexShrink: 0,
             }}
           >
             إضافة فريق
@@ -408,15 +492,15 @@ export default function TeamsPage() {
             color: "#10b981",
             bg: "#ecfdf5",
           },
-          {
-            label: "البطولات النشطة",
-            value: 1,
-            icon: <TrophyOutlined />,
-            color: "#f59e0b",
-            bg: "#fffbeb",
-          },
+          // {
+          //   label: "البطولات النشطة",
+          //   value: 1,
+          //   icon: <TrophyOutlined />,
+          //   color: "#f59e0b",
+          //   bg: "#fffbeb",
+          // },
         ].map((s, i) => (
-          <Col xs={8} key={i}>
+          <Col xs={12} sm={8} key={i}>
             <div
               style={{
                 background: "#fff",
@@ -445,7 +529,9 @@ export default function TeamsPage() {
                 {s.icon}
               </div>
               <div>
-                <Text style={{ color: "#94a3b8", fontSize: 12, display: "block" }}>
+                <Text
+                  style={{ color: "#94a3b8", fontSize: 12, display: "block" }}
+                >
                   {s.label}
                 </Text>
                 <Text strong style={{ fontSize: 20, color: "#1e293b" }}>
@@ -458,7 +544,15 @@ export default function TeamsPage() {
       </Row>
 
       {/* ─── Grid الفرق ─── */}
-      {filtered.length === 0 ? (
+      {loading ? (
+        <Row gutter={[16, 16]}>
+          {[...Array(6)].map((_, i) => (
+            <Col xs={12} sm={12} md={8} lg={6} xl={4} key={i}>
+              <TeamCardSkeleton />
+            </Col>
+          ))}
+        </Row>
+      ) : filtered.length === 0 ? (
         <Empty
           description="لا توجد فرق مطابقة للبحث"
           style={{ marginTop: 60 }}
@@ -466,7 +560,7 @@ export default function TeamsPage() {
       ) : (
         <Row gutter={[16, 16]}>
           {filtered.map((team) => (
-            <Col xs={24} sm={12} md={8} lg={6} xl={4} key={team.id}>
+            <Col xs={12} sm={12} md={8} lg={6} xl={4} key={team.id}>
               <TeamCard
                 team={team}
                 onEdit={handleEdit}
@@ -481,10 +575,13 @@ export default function TeamsPage() {
       <Modal
         title={
           <span style={{ fontWeight: 700, color: "#1e293b" }}>
-            {editingTeam ? `تعديل فريق — ${editingTeam.name}` : "إضافة فريق جديد"}
+            {editingTeam
+              ? `تعديل فريق — ${editingTeam.name}`
+              : "إضافة فريق جديد"}
           </span>
         }
         open={isModalOpen}
+        confirmLoading={isSaving}
         onOk={handleSave}
         onCancel={() => {
           setIsModalOpen(false);
@@ -515,10 +612,7 @@ export default function TeamsPage() {
             label={<Text strong>اسم الفريق</Text>}
             rules={[{ required: true, message: "أدخل اسم الفريق" }]}
           >
-            <Input
-              placeholder="مثال: النسور"
-              style={{ borderRadius: 8 }}
-            />
+            <Input placeholder="مثال: النسور" style={{ borderRadius: 8 }} />
           </Form.Item>
 
           <Form.Item

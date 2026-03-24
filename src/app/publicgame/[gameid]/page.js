@@ -128,7 +128,10 @@ export default function PublicGamePage({ params }) {
   }
 
   const registeredSum =
-    game.players?.reduce((sum, p) => sum + (parseInt(p["كم شخص تحجز؟"]) || 1), 0) || 0;
+    game.players?.reduce(
+      (sum, p) => sum + (parseInt(p["كم شخص تحجز؟"]) || 1),
+      0,
+    ) || 0;
   const isFull = registeredSum >= game.maxPlayers;
   const progressPercent = Math.min(
     (registeredSum / game.maxPlayers) * 100,
@@ -381,7 +384,7 @@ export default function PublicGamePage({ params }) {
                         style={{ color: "#10b981", fontSize: 16 }}
                       />
                       <Text strong style={{ fontSize: 16, color: "#10b981" }}>
-                        رابط الملعب
+                        مكان الملعب
                       </Text>
                     </Space>
                   </Link>

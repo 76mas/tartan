@@ -17,6 +17,7 @@ import {
   Statistic,
   Row,
   Col,
+  Skeleton,
 } from "antd";
 import {
   PlusOutlined,
@@ -40,6 +41,7 @@ const { Title, Text } = Typography;
 export default function ExpensesPage() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [form] = Form.useForm();
@@ -47,18 +49,18 @@ export default function ExpensesPage() {
 
   // جلب البيانات عند التحميل
   useEffect(() => {
-    fetchExpenses();
+    fetchExpenses(true);
   }, []);
 
-  const fetchExpenses = async () => {
-    setLoading(true);
+  const fetchExpenses = async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     const res = await getExpensesAction();
     if (res.success) {
       setData(res.data);
     } else {
       messageApi.error(res.error);
     }
-    setLoading(false);
+    if (showLoading) setLoading(false);
   };
 
   const handleAdd = () => {
@@ -88,7 +90,7 @@ export default function ExpensesPage() {
   };
 
   const onFinish = async (values) => {
-    setLoading(true);
+    setIsSaving(true);
     let res;
     if (editingItem) {
       res = await updateExpenseAction(editingItem.id, values);
@@ -105,7 +107,7 @@ export default function ExpensesPage() {
     } else {
       messageApi.error(res.error);
     }
-    setLoading(false);
+    setIsSaving(false);
   };
 
   const columns = [
@@ -217,59 +219,88 @@ export default function ExpensesPage() {
             border: "none",
             fontWeight: 600,
             boxShadow: "0 4px 12px rgba(239, 68, 68, 0.2)",
+            width: "100%",
+            maxWidth: 160,
           }}
         >
           إضافة مصروف
         </Button>
       </div>
 
-      <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col xs={24} sm={12} md={8}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 24 }}>
+        <Col xs={12} sm={12} md={8}>
           <Card
             bordered={false}
             style={{
               borderRadius: 16,
               boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
+              height: "100%",
             }}
           >
-            <Statistic
-              title={<Text type="secondary">إجمالي المصروفات</Text>}
-              value={totalExpenses}
-              precision={0}
-              suffix="د.ع"
-              valueStyle={{ color: "#ef4444", fontWeight: 800 }}
-              prefix={<WalletOutlined style={{ marginLeft: 8 }} />}
-            />
+            {loading ? (
+              <Skeleton
+                active
+                paragraph={{ rows: 1 }}
+                title={{ width: "40%" }}
+              />
+            ) : (
+              <Statistic
+                title={<Text type="secondary">إجمالي المصروفات</Text>}
+                value={totalExpenses}
+                precision={0}
+                suffix="د.ع"
+                valueStyle={{
+                  color: "#ef4444",
+                  fontWeight: 800,
+                  fontSize: "clamp(16px, 4vw, 24px)",
+                }}
+                prefix={<WalletOutlined style={{ marginLeft: 8 }} />}
+              />
+            )}
           </Card>
         </Col>
-        <Col xs={24} sm={12} md={8}>
+        <Col xs={12} sm={12} md={8}>
           <Card
             bordered={false}
             style={{
               borderRadius: 16,
               boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
+              height: "100%",
             }}
           >
-            <Statistic
-              title={<Text type="secondary">عدد العمليات</Text>}
-              value={data.length}
-              suffix="عملية"
-              valueStyle={{ color: "#1e293b", fontWeight: 800 }}
-              prefix={<ArrowDownOutlined style={{ marginLeft: 8 }} />}
-            />
+            {loading ? (
+              <Skeleton
+                active
+                paragraph={{ rows: 1 }}
+                title={{ width: "40%" }}
+              />
+            ) : (
+              <Statistic
+                title={<Text type="secondary">عدد العمليات</Text>}
+                value={data.length}
+                suffix="عملية"
+                valueStyle={{
+                  color: "#1e293b",
+                  fontWeight: 800,
+                  fontSize: "clamp(16px, 4vw, 24px)",
+                }}
+                prefix={<ArrowDownOutlined style={{ marginLeft: 8 }} />}
+              />
+            )}
           </Card>
         </Col>
       </Row>
 
       <Card
         bordered={false}
-        loading={loading}
         style={{ borderRadius: 16, boxShadow: "0 4px 20px rgba(0,0,0,0.04)" }}
       >
         <Table
           columns={columns}
           dataSource={data}
           rowKey="id"
+          loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 8 }}
           locale={{ emptyText: "لا توجد سجلات مصروفات" }}
         />
@@ -280,7 +311,7 @@ export default function ExpensesPage() {
         open={isModalOpen}
         onOk={() => form.submit()}
         onCancel={() => setIsModalOpen(false)}
-        confirmLoading={loading}
+        confirmLoading={isSaving}
         okText="حفظ"
         cancelText="إلغاء"
         centered

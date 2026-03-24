@@ -11,6 +11,7 @@ import {
   InputNumber,
   Select,
   message,
+  Skeleton,
 } from "antd";
 import {
   ArrowRightOutlined,
@@ -28,7 +29,7 @@ import { getTeamsAction } from "../../teams/action";
 const { Title, Text } = Typography;
 
 // ── خانة فريق في وضع المسودة ──────────────────────────────────
-function DraftSlot({ name, availableTeams, onSelect, color }) {
+function DraftSlot({ name, availableTeams, onSelect, color, loading, disabled }) {
   if (name) {
     return (
       <div
@@ -53,6 +54,8 @@ function DraftSlot({ name, availableTeams, onSelect, color }) {
         optionFilterProp="label"
         options={availableTeams.map(tm => ({ value: tm.id, label: tm.name }))}
         onChange={(val) => onSelect(val)}
+        loading={loading}
+        disabled={disabled || loading}
         onClick={e => e.stopPropagation()}
       />
     </div>
@@ -60,7 +63,7 @@ function DraftSlot({ name, availableTeams, onSelect, color }) {
 }
 
 // ── بطاقة المباراة ─────────────────────────────────────────────
-function MatchCard({ match, onEdit, isDraft, availableTeams, onAssign }) {
+function MatchCard({ match, onEdit, isDraft, availableTeams, onAssign, assigningMatchId, assigningSlot }) {
   const ready = match.team1 && match.team2 && !match.winner;
   const hasResult = !!match.winner;
 
@@ -145,12 +148,27 @@ function MatchCard({ match, onEdit, isDraft, availableTeams, onAssign }) {
 
   // وضع المسودة — خانات اختيار
   if (isDraft) {
+    const isGlobalLoading = !!assigningMatchId;
     return (
       <div style={{ width: 195 }}>
         <div style={{ width: "100%", background: "#fff", borderRadius: 10, border: "1.5px dashed #cbd5e1", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,.04)" }}>
-          <DraftSlot name={match.team1} availableTeams={availableTeams} onSelect={(v) => onAssign(1, v)} color="#4f7df3" />
+          <DraftSlot 
+            name={match.team1} 
+            availableTeams={availableTeams} 
+            onSelect={(v) => onAssign(1, v)} 
+            color="#4f7df3" 
+            loading={assigningMatchId === match.id && assigningSlot === 1}
+            disabled={isGlobalLoading}
+          />
           <div style={{ height: 1, background: "#f1f5f9" }} />
-          <DraftSlot name={match.team2} availableTeams={availableTeams} onSelect={(v) => onAssign(2, v)} color="#7c5cbf" />
+          <DraftSlot 
+            name={match.team2} 
+            availableTeams={availableTeams} 
+            onSelect={(v) => onAssign(2, v)} 
+            color="#7c5cbf" 
+            loading={assigningMatchId === match.id && assigningSlot === 2}
+            disabled={isGlobalLoading}
+          />
         </div>
       </div>
     );
@@ -235,22 +253,27 @@ export default function BracketPage() {
   const router = useRouter();
   const [t, setT] = useState(null);
   const [allTeams, setAllTeams] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [assigning, setAssigning] = useState({ matchId: null, slot: null });
   const [editing, setEditing] = useState(null); // المباراة المفتوحة في الـ Modal
   const [form] = Form.useForm();
   const [msg, ctx] = message.useMessage();
   const SLOT_BASE = 110;
 
   useEffect(() => {
-    fetchTournament();
+    fetchTournament(true);
   }, [id]);
 
-  const fetchTournament = async () => {
+  const fetchTournament = async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     const [res, teamsRes] = await Promise.all([
         getTournamentByIdAction(id),
         getTeamsAction()
     ]);
     if (res.success) setT(res.data);
     if (teamsRes.success) setAllTeams(teamsRes.data);
+    if (showLoading) setLoading(false);
   };
 
   // ── فتح Modal إدخال النتيجة ──
@@ -276,6 +299,7 @@ export default function BracketPage() {
     }
 
     const winner = score1 > score2 ? editing.team1 : editing.team2;
+    setIsSaving(true);
     msg.loading({ content: "جاري حفظ النتيجة...", key: "save" });
     const res = await updateMatchResultAction(editing.id, winner, score1, score2);
     
@@ -286,11 +310,13 @@ export default function BracketPage() {
     } else {
         msg.error({ content: res.error, key: "save" });
     }
+    setIsSaving(false);
   };
 
   // ── اختيار فائز يدوي عند التعادل ──
   const forceWinner = async (teamName) => {
     const { score1 = 0, score2 = 0 } = form.getFieldsValue();
+    setIsSaving(true);
     msg.loading({ content: "جاري حفظ النتيجة...", key: "save" });
     const res = await updateMatchResultAction(editing.id, teamName, score1, score2);
     
@@ -301,12 +327,29 @@ export default function BracketPage() {
     } else {
         msg.error({ content: res.error, key: "save" });
     }
+    setIsSaving(false);
   };
 
-  if (!t)
+  if (loading || !t)
     return (
-      <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>
-        جاري التحميل...
+      <div style={{ padding: "20px 16px", direction: "rtl" }}>
+        <div style={{ display: "flex", gap: 16, marginBottom: 24 }}>
+          <Skeleton.Button active style={{ width: 40, height: 40, borderRadius: 8 }} />
+          <div style={{ flex: 1 }}>
+             <Skeleton active paragraph={{ rows: 1 }} title={{ width: "60%" }} />
+          </div>
+        </div>
+        <div style={{ background: "#fff", borderRadius: 14, padding: "24px 16px", boxShadow: "0 2px 10px rgba(0,0,0,.06)", overflowX: "auto" }}>
+          <div style={{ display: "flex", gap: 24, paddingBottom: 10 }}>
+            {[...Array(4)].map((_, i) => (
+              <div key={i} style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+                {[...Array(4 >> i)].map((__, j) => (
+                  <Skeleton.Button key={j} active style={{ width: 180, height: 74, borderRadius: 10 }} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
 
@@ -326,18 +369,26 @@ export default function BracketPage() {
 
   // ── تعيين فريق في خانة (وضع المسودة) ──
   const handleAssign = async (matchId, slot, teamId) => {
-    if (teamId === null) {
-        // لتفريغ الخانة سنحتاج لاكشن خاص أو تمرير null
-        // حالياً سنكتفي بالتعيين
-        return;
+    if (teamId === null) return;
+
+    // التحقق من عدم تكرار نفس الفريق في نفس المباراة
+    const match = t.rounds[0].matches.find(m => m.id === matchId);
+    const otherTeamId = slot === 1 ? match.teamBId : match.teamAId;
+    
+    if (teamId === otherTeamId) {
+      msg.warning("لا يمكن للفريق أن يلعب ضد نفسه!");
+      return;
     }
+
+    setAssigning({ matchId, slot });
     const res = await assignTeamToMatchAction(matchId, slot, teamId);
     if (res.success) {
       msg.success("تم تعيين الفريق");
-      fetchTournament();
+      await fetchTournament();
     } else {
       msg.error(res.error);
     }
+    setAssigning({ matchId: null, slot: null });
   };
 
   return (
@@ -403,14 +454,21 @@ export default function BracketPage() {
       )}
 
       {/* ─── الخارطة ─── */}
+      <div style={{ marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <Text type="secondary" style={{ fontSize: 13 }}>اسحب لرؤية كامل الأدوار ←</Text>
+        {isDraft && (
+           <Tag color="orange" style={{ borderRadius: 20 }}>وضع المسودة: يرجى توزيع الفرق</Tag>
+        )}
+      </div>
       <div
-        className="flex justify-center items-center"
         style={{
           background: "#fff",
           borderRadius: 14,
-          padding: "20px 16px",
+          padding: "24px 20px",
           boxShadow: "0 2px 10px rgba(0,0,0,.06)",
           overflowX: "auto",
+          cursor: "grab",
+          WebkitOverflowScrolling: "touch",
         }}
       >
         <div
@@ -460,13 +518,15 @@ export default function BracketPage() {
                         alignItems: "center",
                         paddingInline: 4,
                       }}
-                    >
-                      <MatchCard
-                        match={match}
-                        onEdit={(m) => openEdit(m, rIdx, mIdx)}
+                      >
+                        <MatchCard
+                          match={match}
+                          onEdit={(m) => openEdit(m, rIdx, mIdx)}
                         isDraft={isDraft && rIdx === 0}
                         availableTeams={availableTeams}
                         onAssign={(slot, teamId) => handleAssign(match.id, slot, teamId)}
+                        assigningMatchId={assigning.matchId}
+                        assigningSlot={assigning.slot}
                       />
                     </div>
                   ))}
@@ -692,6 +752,7 @@ export default function BracketPage() {
                 block
                 htmlType="submit"
                 type="primary"
+                loading={isSaving}
                 style={{
                   borderRadius: 10,
                   background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
