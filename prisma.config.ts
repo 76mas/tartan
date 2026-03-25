@@ -25,7 +25,7 @@ export default defineConfig({
 
   datasource: {
     // الـ URL الذي يستخدمه Prisma CLI للـ migrations وغيرها
-    // url: env("DATABASE_URL"),
-    url: env("DIRECT_URL"),
+    url: env("DATABASE_URL"),
+    // url: env("DIRECT_URL"),
   },
 });
