@@ -26,7 +26,11 @@ import {
   ClockCircleOutlined,
   DollarOutlined,
 } from "@ant-design/icons";
-import { getOwnerAction, updateOwnerAction, updatePasswordAction } from "./action";
+import {
+  getOwnerAction,
+  updateOwnerAction,
+  updatePasswordAction,
+} from "./action";
 
 const { Title, Text } = Typography;
 
@@ -70,10 +74,10 @@ export default function SettingsPage() {
   const onUpdateProfile = async (values) => {
     setLoading(true);
     const res = await updateOwnerAction({
-        ...owner,
-        name: values.name,
-        email: values.email,
-        phone: values.phone,
+      ...owner,
+      name: values.name,
+      email: values.email,
+      phone: values.phone,
     });
     if (res.success) {
       messageApi.success("تم تحديث الملف الشخصي بنجاح ✓");
@@ -87,10 +91,10 @@ export default function SettingsPage() {
   const onUpdateField = async (values) => {
     setLoading(true);
     const res = await updateOwnerAction({
-        ...owner,
-        courtName: values.fieldName,
-        hourlyRate: values.price,
-        location: values.location,
+      ...owner,
+      courtName: values.fieldName,
+      hourlyRate: values.price,
+      location: values.location,
     });
     if (res.success) {
       messageApi.success("تم تحديث إعدادات الملعب بنجاح ✓");
@@ -198,38 +202,13 @@ export default function SettingsPage() {
                       marginBottom: 32,
                     }}
                   >
-                    <div style={{ position: "relative" }}>
-                      <Avatar
-                        size={100}
-                        icon={<UserOutlined />}
-                        style={{
-                          background: "#eef2ff",
-                          color: "#4f7df3",
-                          border: "4px solid #fff",
-                          boxShadow: "0 4px 12px rgba(0,0,0,.08)",
-                        }}
-                      />
-                      <Tooltip title="تغيير الصورة">
-                        <Button
-                          shape="circle"
-                          icon={<CameraOutlined />}
-                          size="small"
-                          style={{
-                            position: "absolute",
-                            bottom: 4,
-                            left: 4,
-                            background: "#fff",
-                            border: "1.5px solid #e2e8f0",
-                          }}
-                        />
-                      </Tooltip>
-                    </div>
                     <div>
                       <Text strong style={{ display: "block", fontSize: 16 }}>
                         {owner?.name || "المدير العام"}
                       </Text>
                       <Text type="secondary">
-                        {owner?.courtName || "ملعب تارتان"} • {owner?.location || "العراق"}
+                        {owner?.courtName || "ملعب تارتان"} •{" "}
+                        {owner?.location || "العراق"}
                       </Text>
                     </div>
                   </div>
@@ -325,7 +304,11 @@ export default function SettingsPage() {
                       background: "#f8fafc",
                     }}
                   >
-                    <Form form={passForm} layout="vertical" onFinish={onUpdatePassword}>
+                    <Form
+                      form={passForm}
+                      layout="vertical"
+                      onFinish={onUpdatePassword}
+                    >
                       <Form.Item
                         name="current_password"
                         label={<Text strong>كلمة المرور الحالية</Text>}
@@ -430,7 +413,10 @@ export default function SettingsPage() {
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={12}>
-                        <Form.Item name="location" label={<Text strong>موقع الملعب</Text>}>
+                        <Form.Item
+                          name="location"
+                          label={<Text strong>موقع الملعب</Text>}
+                        >
                           <Input
                             placeholder="بغداد - المنصور"
                             style={{ borderRadius: 8, height: 40 }}
@@ -501,12 +487,12 @@ export default function SettingsPage() {
           border-radius: 0 4px 4px 0;
         }
         @media (max-width: 767px) {
-           .settings-tabs .ant-tabs-ink-bar {
+          .settings-tabs .ant-tabs-ink-bar {
             width: 100% !important;
             height: 3px !important;
             bottom: 0 !important;
             top: auto !important;
-           }
+          }
         }
         .settings-tabs .ant-tabs-content-holder {
           border-left: none;
