@@ -314,16 +314,14 @@ export default function DashboardLayout({ children }) {
           background: linear-gradient(180deg,#0f1729 0%,#1a2744 100%);
           box-shadow: 2px 0 12px rgba(0,0,0,.25);
           z-index: 100;
-          overflow-y: auto;
-          overflow-x: hidden;
-          display: flex;
-          flex-direction: column;
           transition: width 0.25s cubic-bezier(.4,0,.2,1);
         }
 
         /* ── المحتوى الرئيسي ── */
         .main-layout {
-          min-height: 100vh;
+          height: 100vh;
+          overflow-y: auto;
+          overflow-x: hidden;
           background: #f0f2f7;
           display: flex;
           flex-direction: column;
@@ -337,7 +335,7 @@ export default function DashboardLayout({ children }) {
           box-shadow: 0 1px 8px rgba(0,0,0,.08);
           display: flex; align-items: center;
           justify-content: space-between;
-          padding: 0 20px; height: 60px;
+          padding: 0 20px; min-height: 64px; height: 64px;
         }
 
         /* ── المحتوى ── */
@@ -396,6 +394,11 @@ export default function DashboardLayout({ children }) {
           background: linear-gradient(90deg, #6366f1 0%, #818cf8 100%) !important;
           color: #fff !important;
           box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3) !important;
+        }
+        
+        body {
+          overflow: hidden !important;
+          height: 100vh;
         }
       `}</style>
 

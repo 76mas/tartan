@@ -9,12 +9,10 @@ import {
   ClockCircleOutlined,
   CalendarOutlined,
   EnvironmentOutlined,
-  CheckCircleFilled,
   InfoCircleOutlined,
   DollarOutlined,
   TeamOutlined,
   CheckOutlined,
-  GlobalOutlined,
 } from "@ant-design/icons";
 import {
   Form,
@@ -29,7 +27,6 @@ import {
   Row,
   Col,
   Space,
-  Progress,
   Alert,
   Spin,
 } from "antd";
