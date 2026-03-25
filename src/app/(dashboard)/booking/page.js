@@ -88,6 +88,12 @@ const STATUS_MAP = {
     bg: "#fff1f0",
     border: "#fecaca",
   },
+  public_link: {
+    label: "رابط عام",
+    color: "#8b5cf6",
+    bg: "#f5f3ff",
+    border: "#ddd6fe",
+  },
 };
 
 // الاسم المختصر للعرض "فريق1 ضد فريق2" أو أحرف أولى على الـ Timeline
@@ -141,7 +147,7 @@ function BookingSlot({ booking, isSelected, onClick }) {
           </Text>
           <br />
           <Text style={{ color: "rgba(255,255,255,.8)", fontSize: 12 }}>
-            {booking.totalPrice.toLocaleString("ar-IQ")} د.ع
+            {(booking.totalPrice || booking.price || 0).toLocaleString("ar-IQ")} د.ع
           </Text>
         </div>
       }
@@ -253,7 +259,7 @@ export default function BookingPage() {
     const ds = selectedDate.format("YYYY-MM-DD");
     const nextDay = selectedDate.add(1, "day").format("YYYY-MM-DD");
 
-    return bookings
+    const filteredBookings = bookings
       .filter((b) => {
         const bStart = dayjs(b.startTime);
         const bDate = bStart.format("YYYY-MM-DD");
@@ -265,18 +271,42 @@ export default function BookingPage() {
         if (bDate === nextDay && bStart.hour() < 3) return true;
 
         return false;
+      });
+
+    const filteredLinks = links
+      .filter((l) => {
+        const lStart = dayjs(l.matchTime);
+        const lDate = lStart.format("YYYY-MM-DD");
+        if (lDate === ds) return true;
+        if (lDate === nextDay && lStart.hour() < 3) return true;
+        return false;
       })
-      .sort(
-        (a, b) => dayjs(a.startTime).valueOf() - dayjs(b.startTime).valueOf(),
-      );
-  }, [bookings, selectedDate]);
+      .map(l => {
+        const registeredCount = l.players?.reduce((sum, p) => sum + (parseInt(p["كم شخص تحجز؟"]) || 1), 0) || 0;
+        return {
+          id: l.id,
+          startTime: l.matchTime,
+          endTime: l.matchEndTime || dayjs(l.matchTime).add(1.5, 'hour').toISOString(),
+          team1: l.title,
+          team2: "رابط حجز عام",
+          status: "public_link", 
+          isPublic: true,
+          price: (l.price || 10000) * registeredCount, // السعر الكلي = سعر الشخص * عدد المسجلين
+          registeredCount
+        };
+      });
+
+    return [...filteredBookings, ...filteredLinks].sort(
+      (a, b) => dayjs(a.startTime).valueOf() - dayjs(b.startTime).valueOf(),
+    );
+  }, [bookings, links, selectedDate]);
 
   // إحصائيات
   const stats = useMemo(() => {
     const active = dayBookings.filter((b) => b.status !== "cancelled");
     return {
       total: dayBookings.length,
-      revenue: active.reduce((s, b) => s + b.totalPrice, 0),
+      revenue: active.reduce((s, b) => s + (b.totalPrice || b.price || 0), 0),
       confirmed: dayBookings.filter((b) => b.status === "confirmed").length,
       completed: dayBookings.filter((b) => b.status === "completed").length,
       cancelled: dayBookings.filter((b) => b.status === "cancelled").length,
@@ -403,7 +433,43 @@ export default function BookingPage() {
     try {
       const values = await linkForm.validateFields();
       setSaveLoading(true);
-      const res = await createBookingLinkAction(values);
+
+      // دمج التاريخ والوقت في حقل واحد للبداية
+      const date = values.bookingDate;
+      const startTime = values.startTime;
+      const startCombined = date
+        .hour(startTime.hour())
+        .minute(startTime.minute())
+        .second(0)
+        .toISOString();
+
+      // دمج التاريخ والوقت للنهاية
+      let endCombined = null;
+      if (values.endTime) {
+        let endDate = date;
+        // إذا كان وقت الانتهاء قبل وقت البدء، يعني عبرنا منتصف الليل
+        if (values.endTime.isBefore(startTime)) {
+          endDate = date.add(1, "day");
+        }
+        endCombined = endDate
+          .hour(values.endTime.hour())
+          .minute(values.endTime.minute())
+          .second(0)
+          .toISOString();
+      }
+
+      const payload = {
+        title: values.title,
+        description: values.description,
+        location: values.location,
+        price: values.price,
+        matchTime: startCombined,
+        matchEndTime: endCombined,
+        maxPlayers: values.maxPlayers,
+        questions: values.questions,
+      };
+
+      const res = await createBookingLinkAction(payload);
       if (res.success) {
         messageApi.success("تم إنشاء الرابط العام بنجاح");
         setIsLinkModalOpen(false);
@@ -440,7 +506,14 @@ export default function BookingPage() {
   return (
     <>
       {ctx}
-      <style>{`.bslot:hover{filter:brightness(.94);transform:scaleY(1.06);z-index:20;}`}</style>
+      <style>{`
+        .bslot:hover{filter:brightness(.94);transform:scaleY(1.06);z-index:20;}
+        @keyframes pulse {
+          0% { transform: scale(1); opacity: 0.8; }
+          50% { transform: scale(1.2); opacity: 1; }
+          100% { transform: scale(1); opacity: 0.8; }
+        }
+      `}</style>
 
       {/* ─── الهيدر ─── */}
       <div
@@ -738,15 +811,57 @@ export default function BookingPage() {
                                 />
                               ))}
                             </div>
-                            {dayBookings.map((b) => (
-                              <BookingSlot
-                                key={b.id}
-                                booking={b}
-                                isSelected={detailBooking?.id === b.id}
-                                onClick={setDetailBooking}
-                              />
-                            ))}
-                          </div>
+                             {dayBookings.map((b) => (
+                               <BookingSlot
+                                 key={b.id}
+                                 booking={b}
+                                 isSelected={detailBooking?.id === b.id}
+                                 onClick={setDetailBooking}
+                               />
+                             ))}
+
+                             {/* مؤشر الوقت الحالي */}
+                             {isToday && (() => {
+                               const nowHour = now.hour();
+                               const nowMin = now.minute();
+                               // تحويل الوقت الفعلي لنفس مقياس التايم لاين (8ص الي 3فجرا)
+                               let currentFrac = nowHour + nowMin / 60;
+                               if (nowHour < 8) currentFrac += 24; // معالجة ساعات الفجر (0, 1, 2)
+
+                               if (currentFrac >= HOUR_START && currentFrac <= HOUR_END) {
+                                 const leftPercent = ((currentFrac - HOUR_START) / (HOUR_END - HOUR_START)) * 100;
+                                 return (
+                                   <div
+                                     style={{
+                                       position: "absolute",
+                                       right: `${leftPercent}%`,
+                                       top: -4,
+                                       bottom: -4,
+                                       width: 2,
+                                       background: "#ef4444",
+                                       zIndex: 50,
+                                       pointerEvents: "none",
+                                       transition: "right 0.3s ease",
+                                     }}
+                                   >
+                                     <div
+                                       style={{
+                                         position: "absolute",
+                                         top: 0,
+                                         right: -4,
+                                         width: 10,
+                                         height: 10,
+                                         borderRadius: "50%",
+                                         background: "#ef4444",
+                                         boxShadow: "0 0 10px rgba(239, 68, 68, 0.5)",
+                                         animation: "pulse 1.5s infinite"
+                                       }}
+                                     />
+                                   </div>
+                                 );
+                               }
+                             })()}
+                           </div>
                         </div>
                       </div>
                       <Divider style={{ margin: 0 }} />
@@ -831,58 +946,69 @@ export default function BookingPage() {
                           strong
                           style={{ display: "block", marginBottom: 8 }}
                         >
-                          {detailBooking.team1} VS{" "}
-                          {detailBooking.team2 || "فريق خارجي"}
+                          {detailBooking.team1} {detailBooking.isPublic ? "" : `VS ${detailBooking.team2 || "فريق خارجي"}`}
                         </Text>
                         <Text style={{ color: "#64748b", display: "block" }}>
                           {fmtTime(detailBooking.startTime)} -{" "}
                           {fmtTime(detailBooking.endTime)}
                         </Text>
                         <Text style={{ display: "block", marginTop: 12 }}>
-                          السعر: {detailBooking.totalPrice.toLocaleString()} د.ع
+                          السعر: {(detailBooking.price || detailBooking.totalPrice || 0).toLocaleString()} د.ع
                         </Text>
                         
-                        <div style={{ marginTop: 20 }}>
-                          <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 8 }}>تغيير الحالة:</Text>
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                             {Object.entries(STATUS_MAP).map(([key, s]) => (
-                               <Button 
-                                 key={key}
-                                 size="small"
-                                 onClick={() => handleStatusChange(detailBooking.id, key)}
-                                 style={{ 
-                                   flex: 1, 
-                                   fontSize: 12,
-                                   borderRadius: 8,
-                                   background: detailBooking.status === key ? s.color : "#fff",
-                                   color: detailBooking.status === key ? "#fff" : s.color,
-                                   border: `1.5px solid ${s.color}`,
-                                   opacity: detailBooking.status === key ? 1 : 0.7
-                                 }}
-                               >
-                                 {s.label}
-                               </Button>
-                             ))}
+                        {detailBooking.isPublic ? (
+                          <div style={{ marginTop: 24 }}>
+                            <Link href={`/booking/${detailBooking.id}`}>
+                              <Button type="primary" block icon={<UsergroupAddOutlined />}>
+                                عرض قائمة المسجلين
+                              </Button>
+                            </Link>
                           </div>
-                        </div>
+                        ) : (
+                          <>
+                            <div style={{ marginTop: 20 }}>
+                              <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 8 }}>تغيير الحالة:</Text>
+                              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                {Object.entries(STATUS_MAP).map(([key, s]) => (
+                                  <Button 
+                                    key={key}
+                                    size="small"
+                                    onClick={() => handleStatusChange(detailBooking.id, key)}
+                                    style={{ 
+                                      flex: 1, 
+                                      fontSize: 12,
+                                      borderRadius: 8,
+                                      background: detailBooking.status === key ? s.color : "#fff",
+                                      color: detailBooking.status === key ? "#fff" : s.color,
+                                      border: `1.5px solid ${s.color}`,
+                                      opacity: detailBooking.status === key ? 1 : 0.7
+                                    }}
+                                  >
+                                    {s.label}
+                                  </Button>
+                                ))}
+                              </div>
+                            </div>
 
-                        <Divider style={{ margin: "16px 0" }} />
-                        <div style={{ display: "flex", gap: 10 }}>
-                          <Button
-                            block
-                            onClick={() => handleEdit(detailBooking)}
-                          >
-                            تعديل
-                          </Button>
-                          <Popconfirm
-                            title="حذف الحجز؟"
-                            onConfirm={() => handleDelete(detailBooking.id)}
-                          >
-                            <Button danger block>
-                              حذف
-                            </Button>
-                          </Popconfirm>
-                        </div>
+                            <Divider style={{ margin: "16px 0" }} />
+                            <div style={{ display: "flex", gap: 10 }}>
+                              <Button
+                                block
+                                onClick={() => handleEdit(detailBooking)}
+                              >
+                                تعديل
+                              </Button>
+                              <Popconfirm
+                                title="حذف الحجز؟"
+                                onConfirm={() => handleDelete(detailBooking.id)}
+                              >
+                                <Button danger block>
+                                  حذف
+                                </Button>
+                              </Popconfirm>
+                            </div>
+                          </>
+                        )}
                       </div>
                     ) : (
                       <Card style={{ textAlign: "center", borderRadius: 18 }}>
@@ -1025,11 +1151,11 @@ export default function BookingPage() {
                             <Text>
                               المسجلين:
                               <Text strong color="#4f7df3">
-                                {link.players?.reduce(
+                                {(link.players?.reduce(
                                   (sum, p) =>
                                     sum + (parseInt(p["كم شخص تحجز؟"]) || 1),
                                   0,
-                                ) || 0}{" "}
+                                ) || 0).toLocaleString()}{" "}
                                 / {link.maxPlayers}
                               </Text>
                             </Text>
@@ -1180,17 +1306,35 @@ export default function BookingPage() {
           >
             <Input placeholder="مثل: كلاسيكو السبت" />
           </Form.Item>
-          <Form.Item
-            name="matchTime"
-            label="وقت المباراة"
-            rules={[{ required: true }]}
-          >
-            <DatePicker
-              showTime
-              style={{ width: "100%" }}
-              format="YYYY-MM-DD HH:mm"
-            />
-          </Form.Item>
+          <Row gutter={12}>
+            <Col span={8}>
+              <Form.Item
+                name="bookingDate"
+                label="التاريخ"
+                rules={[{ required: true }]}
+              >
+                <DatePicker style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item
+                name="startTime"
+                label="من"
+                rules={[{ required: true }]}
+              >
+                <TimePicker style={{ width: "100%" }} format="h:mm a" />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item
+                name="endTime"
+                label="إلى"
+                rules={[{ required: true }]}
+              >
+                <TimePicker style={{ width: "100%" }} format="h:mm a" />
+              </Form.Item>
+            </Col>
+          </Row>
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item name="price" label="السعر للشخص" initialValue={10000}>

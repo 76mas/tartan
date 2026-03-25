@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, use } from "react";
+import useSWR from "swr";
 import { getPublicGameDetailAction, registerPlayerAction } from "../action";
 import dayjs from "dayjs";
 import "dayjs/locale/ar";
@@ -46,6 +47,16 @@ export default function PublicGamePage({ params }) {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
   const [form] = Form.useForm();
+
+  // Fetcher for SWR
+  const fetcher = (url) => fetch(url).then((res) => res.json());
+
+  // Real-time status update using SWR (polling every 5 seconds)
+  const { data: status } = useSWR(
+    gameid ? `/api/game-status/${gameid}` : null,
+    fetcher,
+    { refreshInterval: 5000 }
+  );
 
   useEffect(() => {
     async function fetchData() {
@@ -127,14 +138,18 @@ export default function PublicGamePage({ params }) {
     );
   }
 
-  const registeredSum =
+  // Use real-time SWR data if available, otherwise fallback to initial game data
+  const registeredSum = status ? status.playersCount : (
     game.players?.reduce(
       (sum, p) => sum + (parseInt(p["كم شخص تحجز؟"]) || 1),
       0,
-    ) || 0;
-  const isFull = registeredSum >= game.maxPlayers;
+    ) || 0
+  );
+  
+  const maxPlayers = status ? status.maxPlayers : game.maxPlayers;
+  const isFull = registeredSum >= maxPlayers;
   const progressPercent = Math.min(
-    (registeredSum / game.maxPlayers) * 100,
+    (registeredSum / maxPlayers) * 100,
     100,
   );
 
@@ -410,16 +425,33 @@ export default function PublicGamePage({ params }) {
                 <Text strong style={{ fontSize: 14 }}>
                   حالة الاشتراك المتاح
                 </Text>
-                <Text strong style={{ color: "#10b981" }}>
-                  {registeredSum} / {game.maxPlayers}
-                </Text>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                   <div style={{ width: 8, height: 8, background: "#10b981", borderRadius: "50%", animation: "pulse 1.5s infinite" }} />
+                   <Text strong style={{ color: "#10b981" }}>
+                     {registeredSum} / {maxPlayers}
+                   </Text>
+                </div>
               </div>
-              <Progress
-                percent={progressPercent}
-                showInfo={false}
-                strokeColor={{ "0%": "#10b981", "100%": "#059669" }}
-                trailColor="#e2e8f0"
-              />
+              <div
+                style={{
+                  height: 12,
+                  width: "100%",
+                  background: "#e2e8f0",
+                  borderRadius: 10,
+                  overflow: "hidden",
+                  position: "relative"
+                }}
+              >
+                <div
+                  className="living-bar"
+                  style={{
+                    height: "100%",
+                    width: `${progressPercent}%`,
+                    borderRadius: 10,
+                    transition: "width 1s ease-in-out"
+                  }}
+                />
+              </div>
             </div>
           </Card>
 
@@ -616,6 +648,49 @@ export default function PublicGamePage({ params }) {
       </div>
 
       <style jsx global>{`
+        @keyframes pulse {
+          0% { transform: scale(1); opacity: 0.8; }
+          50% { transform: scale(1.2); opacity: 1; }
+          100% { transform: scale(1); opacity: 0.8; }
+        }
+        @keyframes flow {
+           0% { background-position: 0% 50%; }
+           50% { background-position: 100% 50%; }
+           100% { background-position: 0% 50%; }
+        }
+        @keyframes barPulse {
+           0% { opacity: 0.9; filter: brightness(1) scaleY(1); }
+           50% { opacity: 1; filter: brightness(1.2) scaleY(1.05); }
+           100% { opacity: 0.9; filter: brightness(1) scaleY(1); }
+        }
+        @keyframes shimmerFade {
+           0% { transform: translateX(-150%) skewX(-20deg); opacity: 0; }
+           50% { opacity: 0.6; }
+           100% { transform: translateX(150%) skewX(-20deg); opacity: 0; }
+        }
+        .living-bar {
+           background: linear-gradient(90deg, #10b981, #34d399, #059669, #10b981) !important;
+           background-size: 200% 200% !important;
+           animation: flow 3s linear infinite, barPulse 2s ease-in-out infinite !important;
+           position: relative !important;
+           overflow: hidden !important;
+        }
+        .living-bar::after {
+           content: "" !important;
+           position: absolute !important;
+           top: 0 !important;
+           left: 0 !important;
+           width: 40% !important;
+           height: 100% !important;
+           background: linear-gradient(
+             90deg,
+             rgba(255, 255, 255, 0) 0%,
+             rgba(255, 255, 255, 0.5) 50%,
+             rgba(255, 255, 255, 0) 100%
+           ) !important;
+           animation: shimmerFade 2s infinite !important;
+           z-index: 10 !important;
+        }
         .ant-form-item-label {
           padding-bottom: 12px !important;
         }

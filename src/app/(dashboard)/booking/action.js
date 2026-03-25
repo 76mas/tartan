@@ -173,7 +173,14 @@ export async function getBookingLinksAction() {
       orderBy: { createdAt: "desc" },
     });
 
-    return { success: true, data: links };
+    return { 
+      success: true, 
+      data: links.map(l => ({
+        ...l,
+        matchTime: l.matchTime.toISOString(),
+        matchEndTime: l.matchEndTime ? l.matchEndTime.toISOString() : null,
+      })) 
+    };
   } catch (error) {
     console.error("getBookingLinksAction error:", error);
     return { success: false, error: "فشل جلب روابط الحجز" };
@@ -195,6 +202,7 @@ export async function createBookingLinkAction(values) {
         location: values.location,
         price: parseFloat(values.price || 10000),
         matchTime: new Date(values.matchTime),
+        matchEndTime: values.matchEndTime ? new Date(values.matchEndTime) : null,
         maxPlayers: parseInt(values.maxPlayers || 26),
         ownerId: user.id,
         questions: values.questions || [], // حفظ الأسئلة الإضافية

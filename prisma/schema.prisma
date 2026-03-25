@@ -79,6 +79,7 @@ model BookingLink {
   location     String?  
   price        Float    @default(10000)
   matchTime    DateTime
+  matchEndTime DateTime?
   maxPlayers   Int      @default(26)
   questions    Json?    @default("[]")
   players      Json     @default("[]") 
