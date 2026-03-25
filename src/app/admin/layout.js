@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Layout,Button, Menu, Avatar, Typography, Modal, Spin, Badge } from "antd";
+import { Layout, Button, Menu, Avatar, Typography, Modal, Spin, Badge, Drawer, Grid } from "antd";
 import {
   DashboardOutlined,
   ShopOutlined,
@@ -14,7 +14,8 @@ import {
   UserOutlined,
   LoadingOutlined,
   GlobalOutlined,
-  BellOutlined
+  BellOutlined,
+  EllipsisOutlined
 } from "@ant-design/icons";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,6 +23,72 @@ import { adminLogoutAction, getAuthAdminAction } from "./login/action";
 
 const { Header, Content, Sider } = Layout;
 const { Text, Title } = Typography;
+const { useBreakpoint } = Grid;
+
+// ── محتوى السايدبار الموحد ──────────────────────────────────────
+function AdminSidebarContent({ pathname, collapsed, owner, onLogout, onNavItemClick }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", background: "#0f172a" }}>
+      <div style={{ padding: "24px 20px", display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ width: 40, height: 40, borderRadius: 10, background: "linear-gradient(135deg, #6366f1, #a855f7)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 20 }}>
+          <SafetyOutlined />
+        </div>
+        {(!collapsed || onNavItemClick) && (
+          <div>
+            <Text strong style={{ color: "#fff", display: "block", fontSize: 16 }}>تارتان برو</Text>
+            <Text style={{ color: "#64748b", fontSize: 11 }}>نظام السوبر أدمن</Text>
+          </div>
+        )}
+      </div>
+
+      <Menu
+        mode="inline"
+        theme="dark"
+        selectedKeys={[adminNavItems.find(item => pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href)))?.key || "/admin"]}
+        items={adminNavItems.map(item => ({
+          key: item.key,
+          icon: item.icon,
+          label: <Link href={item.href} onClick={onNavItemClick}>{item.label}</Link>
+        }))}
+        style={{ border: "none", background: "transparent" }}
+        className="admin-menu-custom"
+      />
+
+      <div style={{ marginTop: "auto", padding: "16px 20px", borderTop: "1px solid #1e293b" }}>
+          {(!collapsed || onNavItemClick) && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+                  <Avatar size="small" icon={<UserOutlined />} style={{ background: "#6366f1" }} />
+                  <div style={{ overflow: "hidden" }}>
+                      <Text strong style={{ color: "#fff", fontSize: 13, display: "block" }}>{owner?.name}</Text>
+                      <Text style={{ color: "#64748b", fontSize: 11 }}>Super Admin</Text>
+                  </div>
+              </div>
+          )}
+          <button 
+              onClick={onLogout}
+              style={{
+                width: "100%",
+                height: 38,
+                borderRadius: 10,
+                background: "rgba(239, 68, 68, 0.1)",
+                border: "none",
+                color: "#ef4444",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: (collapsed && !onNavItemClick) ? "center" : "flex-start",
+                gap: 10,
+                padding: (collapsed && !onNavItemClick) ? 0 : "0 10px",
+                cursor: "pointer",
+                transition: "all 0.2s"
+              }}
+          >
+              <LogoutOutlined />
+              {(!collapsed || onNavItemClick) && <span style={{ fontWeight: 600 }}>تسجيل الخروج</span>}
+          </button>
+      </div>
+    </div>
+  );
+}
 
 const adminNavItems = [
   { key: "/admin", icon: <DashboardOutlined />, label: "نظرة عامة", href: "/admin" },
@@ -33,10 +100,15 @@ const adminNavItems = [
 export default function AdminDashboardLayout({ children }) {
   const pathname = usePathname();
   const router = useRouter();
+  const screens = useBreakpoint();
+  const isMobile = screens.xs || (screens.sm && !screens.md);
+
   const [collapsed, setCollapsed] = useState(false);
   const [admin, setAdmin] = useState(null);
   const [loading, setLoading] = useState(true);
   const [logoutModal, setLogoutModal] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isMoreModalOpen, setIsMoreModalOpen] = useState(false);
 
   useEffect(() => {
     checkAdminAuth();
@@ -80,142 +152,226 @@ export default function AdminDashboardLayout({ children }) {
         .admin-sider {
           background: #0f172a !important;
           border-left: 1px solid #1e293b !important;
+          display: ${isMobile ? 'none' : 'block'} !important;
         }
-        .admin-sider .ant-menu {
+        .admin-menu-custom.ant-menu {
           background: transparent !important;
-          border: none !important;
           padding: 10px 12px !important;
         }
-        .admin-sider .ant-menu-item {
+        .admin-menu-custom .ant-menu-item {
           border-radius: 12px !important;
           margin-bottom: 6px !important;
           height: 44px !important;
           line-height: 44px !important;
           color: #94a3b8 !important;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
         }
-        .admin-sider .ant-menu-item:not(.ant-menu-item-selected):hover {
-          color: #fff !important;
-          background: rgba(255, 255, 255, 0.05) !important;
-        }
-        .admin-sider .ant-menu-item-selected {
+        .admin-menu-custom .ant-menu-item-selected {
           background: linear-gradient(90deg, #6366f1 0%, #818cf8 100%) !important;
           color: #fff !important;
           box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3) !important;
         }
-        .admin-sider .ant-menu-item-selected a {
-          color: #fff !important;
-          font-weight: 700 !important;
-        }
         .admin-header {
           background: rgba(255, 255, 255, 0.8) !important;
           backdrop-filter: blur(8px);
-          padding: 0 24px !important;
+          padding: 0 ${isMobile ? '16px' : '24px'} !important;
           display: flex;
           align-items: center;
           justify-content: space-between;
           border-bottom: 1px solid #f1f5f9;
           height: 64px;
+          position: sticky;
+          top: 0;
+          z-index: 100;
+        }
+        .admin-content {
+          padding: ${isMobile ? '16px' : '24px'} !important;
+          padding-bottom: ${isMobile ? '80px' : '24px'} !important;
+        }
+        /* Bottom Nav */
+        .admin-bottom-nav {
+          display: ${isMobile ? 'block' : 'none'};
+          position: fixed;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          background: rgba(255, 255, 255, 0.95);
+          backdrop-filter: blur(10px);
+          border-top: 1px solid #f1f5f9;
+          padding: 8px 0;
+          z-index: 1000;
+          box-shadow: 0 -4px 12px rgba(0,0,0,0.05);
+        }
+        .admin-bnav-inner {
+          display: flex;
+          justify-content: space-around;
+          align-items: center;
+          max-width: 500px;
+          margin: 0 auto;
+        }
+        .admin-bnav-item {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+          color: #94a3b8;
+          text-decoration: none;
+          transition: all 0.2s;
+          background: none;
+          border: none;
+          padding: 4px 12px;
+          flex: 1;
+        }
+        .admin-bnav-item.active {
+          color: #6366f1;
+        }
+        .admin-bnav-icon {
+          font-size: 20px;
+        }
+        .admin-bnav-label {
+          font-size: 10px;
+          font-weight: 600;
         }
       `}</style>
       
-      {/* ─── السايدبار ─── */}
-      <Sider
-        collapsible
-        collapsed={collapsed}
-        onCollapse={setCollapsed}
-        width={250}
-        className="admin-sider"
-        trigger={null}
+      {/* ─── السايدبار (Desktop) ─── */}
+      {!isMobile && (
+        <Sider
+          collapsible
+          collapsed={collapsed}
+          onCollapse={setCollapsed}
+          width={250}
+          className="admin-sider"
+          trigger={null}
+        >
+          <AdminSidebarContent 
+            pathname={pathname}
+            collapsed={collapsed}
+            owner={admin}
+            onLogout={() => setLogoutModal(true)}
+          />
+        </Sider>
+      )}
+
+      {/* ─── Drawer (Mobile) ─── */}
+      <Drawer
+        placement="right"
+        onClose={() => setIsDrawerOpen(false)}
+        open={isDrawerOpen}
+        width={280}
+        styles={{ body: { padding: 0 } }}
+        closable={false}
       >
-        <div style={{ padding: "24px 20px", display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 10, background: "linear-gradient(135deg, #6366f1, #a855f7)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 20 }}>
-            <SafetyOutlined />
-          </div>
-          {!collapsed && (
-            <div>
-              <Text strong style={{ color: "#fff", display: "block", fontSize: 16 }}>تارتان برو</Text>
-              <Text style={{ color: "#64748b", fontSize: 11 }}>نظام السوبر أدمن</Text>
-            </div>
-          )}
-        </div>
-
-        <Menu
-          mode="inline"
-          selectedKeys={[adminNavItems.find(item => pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href)))?.key || "/admin"]}
-          items={adminNavItems.map(item => ({
-            key: item.key,
-            icon: item.icon,
-            label: <Link href={item.href}>{item.label}</Link>
-          }))}
-          style={{ border: "none" }}
+        <AdminSidebarContent 
+          pathname={pathname}
+          collapsed={false}
+          owner={admin}
+          onLogout={() => {
+            setIsDrawerOpen(false);
+            setLogoutModal(true);
+          }}
+          onNavItemClick={() => setIsDrawerOpen(false)}
         />
-
-        <div style={{ position: "absolute", bottom: 0, width: "100%", padding: "16px 20px", borderTop: "1px solid #334155" }}>
-            {!collapsed && (
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-                    <Avatar size="small" icon={<UserOutlined />} style={{ background: "#6366f1" }} />
-                    <div style={{ overflow: "hidden" }}>
-                        <Text strong style={{ color: "#fff", fontSize: 13, display: "block" }}>{admin?.name}</Text>
-                        <Text style={{ color: "#64748b", fontSize: 11 }}>Super Admin</Text>
-                    </div>
-                </div>
-            )}
-            <button 
-                onClick={() => setLogoutModal(true)}
-                style={{
-                  width: "100%",
-                  height: 38,
-                  borderRadius: 10,
-                  background: "rgba(239, 68, 68, 0.1)",
-                  border: "none",
-                  color: "#ef4444",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: collapsed ? "center" : "flex-start",
-                  gap: 10,
-                  padding: collapsed ? 0 : "0 10px",
-                  cursor: "pointer",
-                  transition: "all 0.2s"
-                }}
-            >
-                <LogoutOutlined />
-                {!collapsed && <span style={{ fontWeight: 600 }}>تسجيل الخروج</span>}
-            </button>
-        </div>
-      </Sider>
+      </Drawer>
 
       <Layout>
         <Header className="admin-header">
-           <div style={{ display: "flex", alignItems: "center", gap: 15 }}>
-              <button 
-                onClick={() => setCollapsed(!collapsed)}
-                style={{ border: "none", background: "none", fontSize: 20, color: "#64748b", cursor: "pointer" }}
-              >
-                {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-              </button>
-              <Title level={5} style={{ margin: 0, color: "#1e293b" }}>لوحة تحكم السوبر أدمن</Title>
+           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {isMobile ? (
+                <button 
+                  onClick={() => setIsDrawerOpen(true)}
+                  style={{ border: "none", background: "#f1f5f9", width: 40, height: 40, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, color: "#6366f1", cursor: "pointer" }}
+                >
+                  <MenuUnfoldOutlined />
+                </button>
+              ) : (
+                <button 
+                  onClick={() => setCollapsed(!collapsed)}
+                  style={{ border: "none", background: "none", fontSize: 20, color: "#64748b", cursor: "pointer" }}
+                >
+                  {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                </button>
+              )}
+              <Title level={isMobile ? 5 : 4} style={{ margin: 0, color: "#1e293b" }}>
+                {isMobile ? "تارتان برو" : "لوحة تحكم السوبر أدمن"}
+              </Title>
            </div>
 
-           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              {/* <Badge dot color="#6366f1">
-                <BellOutlined style={{ fontSize: 20, color: "#64748b" }} />
-              </Badge> */}
-              <div style={{ width: 1, height: 24, background: "#e2e8f0" }} />
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {!isMobile && (
                 <div style={{ textAlign: "right", lineHeight: 1 }}>
                   <Text strong style={{ fontSize: 13, display: "block" }}>{admin?.name}</Text>
                   <Text style={{ fontSize: 11, color: "#94a3b8" }}>admin@system</Text>
                 </div>
-                <Avatar icon={<UserOutlined />} style={{ background: "#f1f5f9", color: "#6366f1", border: "1px solid #e2e8f0" }} />
-              </div>
+              )}
+              <Avatar 
+                icon={<UserOutlined />} 
+                style={{ background: "#f1f5f9", color: "#6366f1", border: "1px solid #e2e8f0", cursor: "pointer" }}
+                onClick={() => isMobile && setIsMoreModalOpen(true)}
+              />
            </div>
         </Header>
 
-        <Content style={{ padding: 24 }}>
+        <Content className="admin-content">
           {children}
         </Content>
+
+        {/* ─── Bottom Navigation (Mobile) ─── */}
+        <nav className="admin-bottom-nav">
+          <div className="admin-bnav-inner">
+            <Link href="/admin" className={`admin-bnav-item${pathname === "/admin" ? " active" : ""}`}>
+              <span className="admin-bnav-icon"><DashboardOutlined /></span>
+              <span className="admin-bnav-label">الرئيسية</span>
+            </Link>
+            <Link href="/admin/courts" className={`admin-bnav-item${pathname === "/admin/courts" ? " active" : ""}`}>
+              <span className="admin-bnav-icon"><ShopOutlined /></span>
+              <span className="admin-bnav-label">الملاعب</span>
+            </Link>
+            <button 
+              className={`admin-bnav-item${["/admin/settings"].includes(pathname) ? " active" : ""}`}
+              onClick={() => setIsMoreModalOpen(true)}
+            >
+              <span className="admin-bnav-icon"><EllipsisOutlined /></span>
+              <span className="admin-bnav-label">المزيد</span>
+            </button>
+          </div>
+        </nav>
       </Layout>
+
+      {/* ─── موديل المزيد (Mobile) ─── */}
+      <Modal
+        open={isMoreModalOpen}
+        onCancel={() => setIsMoreModalOpen(false)}
+        footer={null}
+        centered
+        width={350}
+        styles={{ body: { padding: "20px" } }}
+      >
+         <div style={{ textAlign: "center", marginBottom: 24 }}>
+           <Avatar size={64} icon={<UserOutlined />} style={{ background: "#f1f5f9", color: "#6366f1", marginBottom: 12, border: "2px solid #e2e8f0" }} />
+           <Title level={4} style={{ margin: 0 }}>{admin?.name}</Title>
+           <Text type="secondary">Super Admin</Text>
+         </div>
+
+         <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
+            <Link href="/admin/settings" onClick={() => setIsMoreModalOpen(false)} style={{ textDecoration: "none" }}>
+              <Button block icon={<SettingOutlined />} style={{ height: 48, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "right", flexDirection: "row-reverse", gap: 12 }}>
+                إعدادات المسؤول
+              </Button>
+            </Link>
+            <Button 
+              block 
+              danger 
+              icon={<LogoutOutlined />} 
+              onClick={() => {
+                setIsMoreModalOpen(false);
+                setLogoutModal(true);
+              }}
+              style={{ height: 48, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "right", flexDirection: "row-reverse", gap: 12 }}
+            >
+              تسجيل الخروج
+            </Button>
+         </div>
+      </Modal>
 
       {/* ─── موديل تسجيل الخروج ─── */}
       <Modal

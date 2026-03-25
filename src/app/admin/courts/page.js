@@ -16,6 +16,7 @@ import {
   Avatar,
   Divider,
   Switch,
+  Grid,
 } from "antd";
 import {
   PlusOutlined,
@@ -38,6 +39,7 @@ import {
 } from "../action";
 
 const { Title, Text } = Typography;
+const { useBreakpoint } = Grid;
 
 export default function ManageCourtsPage() {
   const [list, setList] = useState([]);
@@ -49,6 +51,9 @@ export default function ManageCourtsPage() {
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
+
+  const screens = useBreakpoint();
+  const isMobile = screens.xs;
 
   useEffect(() => {
     fetchData();
@@ -132,8 +137,8 @@ export default function ManageCourtsPage() {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div
             style={{
-              width: 44,
-              height: 44,
+              width: isMobile ? 36 : 44,
+              height: isMobile ? 36 : 44,
               borderRadius: 12,
               background: "#f8fafc",
               border: "1px solid #e2e8f0",
@@ -141,13 +146,13 @@ export default function ManageCourtsPage() {
               alignItems: "center",
               justifyContent: "center",
               color: "#6366f1",
-              fontSize: 18,
+              fontSize: isMobile ? 16 : 18,
             }}
           >
             <ShopOutlined />
           </div>
           <div>
-            <Text strong style={{ fontSize: 14, display: "block" }}>
+            <Text strong style={{ fontSize: isMobile ? 13 : 14, display: "block" }}>
               {record.courtName || "—"}
             </Text>
             <Text style={{ fontSize: 11, color: "#94a3b8" }}>
@@ -184,6 +189,7 @@ export default function ManageCourtsPage() {
       title: "البريد الإلكتروني",
       dataIndex: "email",
       key: "email",
+      responsive: ["md"],
       render: (email) => (
         <Text style={{ fontSize: 12, color: "#6366f1" }}>{email}</Text>
       ),
@@ -192,6 +198,7 @@ export default function ManageCourtsPage() {
       title: "السعر/ساعة",
       dataIndex: "hourlyRate",
       key: "price",
+      responsive: ["sm"],
       render: (rate) => (
         <Tag
           style={{
@@ -212,7 +219,7 @@ export default function ManageCourtsPage() {
       render: (_, record) => (
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <TeamOutlined style={{ color: "#10b981" }} />
-          <Text strong>{record._count?.bookings || 0}</Text>
+          <Text strong>{(record._count?.bookings || 0) + (record._count?.bookingLinks || 0)}</Text>
         </div>
       ),
     },
@@ -231,30 +238,32 @@ export default function ManageCourtsPage() {
     {
       title: "الإجراءات",
       key: "actions",
-      align: "center",
+      align: isMobile ? "right" : "center",
       render: (_, record) => (
         <div
           style={{
             display: "flex",
-            gap: 12,
+            gap: 8,
             alignItems: "center",
-            justifyContent: "center",
+            justifyContent: isMobile ? "flex-end" : "center",
           }}
         >
-          <Switch
-            checked={record.isActive}
-            onChange={() => handleToggleStatus(record.id, record.isActive)}
-            loading={loading}
-            style={{
-              background: record.isActive ? "#10b981" : "#94a3b8",
-              boxShadow: record.isActive
-                ? "0 0 8px rgba(16, 185, 129, 0.3)"
-                : "none",
-            }}
-            checkedChildren="Active"
-            unCheckedChildren="Inactive"
-            size="small"
-          />
+          {!isMobile && (
+            <Switch
+              checked={record.isActive}
+              onChange={() => handleToggleStatus(record.id, record.isActive)}
+              loading={loading}
+              style={{
+                background: record.isActive ? "#10b981" : "#94a3b8",
+                boxShadow: record.isActive
+                  ? "0 0 8px rgba(16, 185, 129, 0.3)"
+                  : "none",
+              }}
+              checkedChildren="Active"
+              unCheckedChildren="Inactive"
+              size="small"
+            />
+          )}
           <Button
             icon={<EditOutlined />}
             size="small"
@@ -288,18 +297,18 @@ export default function ManageCourtsPage() {
       <div
         style={{
           display: "flex",
-          alignItems: "center",
+          flexDirection: isMobile ? "column" : "row",
+          alignItems: isMobile ? "stretch" : "center",
           justifyContent: "space-between",
           marginBottom: 24,
-          flexWrap: "wrap",
-          gap: 12,
+          gap: 16,
         }}
       >
         <div>
-          <Title level={4} style={{ margin: 0 }}>
+          <Title level={isMobile ? 5 : 4} style={{ margin: 0 }}>
             إدارة الملاعب والمشتركين
           </Title>
-          <Text style={{ color: "#94a3b8" }}>
+          <Text style={{ color: "#94a3b8", fontSize: isMobile ? 12 : 14 }}>
             التحكم في كافة ملاعب تارتان وطلبات الانضمام
           </Text>
         </div>
@@ -311,7 +320,7 @@ export default function ManageCourtsPage() {
             borderRadius: 10,
             background: "linear-gradient(135deg, #6366f1, #a855f7)",
             border: "none",
-            height: 40,
+            height: 42,
             paddingInline: 20,
             fontWeight: 700,
             boxShadow: "0 4px 12px rgba(99,102,241,0.3)",
@@ -324,13 +333,14 @@ export default function ManageCourtsPage() {
       <Card
         bordered={false}
         style={{ borderRadius: 16, boxShadow: "0 2px 8px rgba(0,0,0,0.03)" }}
+        styles={{ body: { padding: isMobile ? "12px 8px" : 24 } }}
       >
         <div style={{ marginBottom: 20 }}>
           <Input
             prefix={<SearchOutlined style={{ color: "#94a3b8" }} />}
-            placeholder="ابحث عن اسم الملعب، المالك، أو البريد..."
+            placeholder="ابحث عن اسم الملعب، المالك، البريد..."
             onChange={(e) => setSearchText(e.target.value)}
-            style={{ borderRadius: 10, height: 42 }}
+            style={{ borderRadius: 10, height: 42, width: isMobile ? "100%" : 300 }}
           />
         </div>
 
@@ -339,7 +349,12 @@ export default function ManageCourtsPage() {
           dataSource={filteredList}
           loading={loading}
           rowKey="id"
-          pagination={{ pageSize: 8, style: { marginTop: 20 } }}
+          scroll={{ x: true }}
+          pagination={{ 
+            pageSize: 10, 
+            size: isMobile ? "small" : "default",
+            style: { marginTop: 20 } 
+          }}
           style={{ direction: "rtl" }}
         />
       </Card>

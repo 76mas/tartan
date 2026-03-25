@@ -1,12 +1,13 @@
 "use client";
 import { useState, useEffect } from "react";
-import { Typography, Row, Col, Card, Statistic, Table, Tag } from "antd";
+import { Typography, Row, Col, Card, Statistic, Table, Tag, Spin } from "antd";
 import {
   ShopOutlined,
   CalendarOutlined,
   UserAddOutlined,
-  LineChartOutlined,
-  ArrowUpOutlined
+  TeamOutlined,
+  ArrowUpOutlined,
+  LoadingOutlined,
 } from "@ant-design/icons";
 import { getAdminStatsAction, getOwnersAction } from "./action";
 import {
@@ -70,6 +71,14 @@ export default function AdminHomePage() {
     </Card>
   );
 
+  if (loading) {
+    return (
+      <div style={{ height: "70vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <Spin indicator={<LoadingOutlined style={{ fontSize: 40, color: "#6366f1" }} spin />} />
+      </div>
+    );
+  }
+
   return (
     <div>
       <div style={{ marginBottom: 24 }}>
@@ -85,7 +94,7 @@ export default function AdminHomePage() {
           <StatCard title="إجمالي الحجوزات" value={stats?.totalBookings || 0} icon={<CalendarOutlined />} color="#10b981" trend={10} />
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <StatCard title="الملاعب النشطة" value={stats?.activeCourts || 0} icon={<LineChartOutlined />} color="#f59e0b" />
+          <StatCard title="إجمالي اللاعبين" value={stats?.totalPlayers || 0} icon={<TeamOutlined />} color="#f59e0b" />
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <StatCard title="جديد الملاعب (أسبوعياً)" value={stats?.monthlyStats?.[new Date().getMonth()]?.courts || 0} icon={<UserAddOutlined />} color="#a855f7" />
@@ -140,7 +149,9 @@ export default function AdminHomePage() {
                       <Text strong style={{ fontSize: 13, display: "block" }}>{c.courtName}</Text>
                       <Text style={{ fontSize: 11, color: "#94a3b8" }}>{c.location || "غير محدد"}</Text>
                    </div>
-                   <Tag color="blue" style={{ borderRadius: 20, border: "none", fontSize: 10, fontWeight: 700 }}>{c._count.bookings} حجز</Tag>
+                   <Tag color="blue" style={{ borderRadius: 20, border: "none", fontSize: 10, fontWeight: 700 }}>
+                      {(c._count.bookings || 0) + (c._count.bookingLinks || 0)} حجز
+                   </Tag>
                 </div>
               ))}
               {recentCourts.length === 0 && (

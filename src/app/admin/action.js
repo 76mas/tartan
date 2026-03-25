@@ -15,7 +15,22 @@ export async function getAdminStatsAction() {
     if (!admin) return { success: false, error: "غير مصرح" };
 
     const totalOwners = await prisma.owner.count();
-    const totalBookings = await prisma.booking.count();
+    
+    // إجمالي الحجوزات (العادية + العامة)
+    const [regularBookingsCount, publicLinks] = await Promise.all([
+      prisma.booking.count(),
+      prisma.bookingLink.findMany({ select: { players: true } })
+    ]);
+
+    const totalBookings = regularBookingsCount + publicLinks.length;
+
+    // حساب إجمالي اللاعبين من الحجوزات العامة (حقل players هو JSON array)
+    let totalPlayers = 0;
+    publicLinks.forEach(link => {
+      if (link.players && Array.isArray(link.players)) {
+        totalPlayers += link.players.length;
+      }
+    });
     
     // جلب نمو الملاعب (عدد الملاعب المنضمة كل شهر)
     const owners = await prisma.owner.findMany({
@@ -45,7 +60,7 @@ export async function getAdminStatsAction() {
       data: {
         totalOwners,
         totalBookings,
-        activeCourts: totalOwners,
+        totalPlayers,
         avgBookings: totalOwners ? Math.round(totalBookings / totalOwners) : 0,
         monthlyStats,
         trend
@@ -77,7 +92,10 @@ export async function getOwnersAction() {
           location: true,
           hourlyRate: true,
           _count: {
-              select: { bookings: true }
+              select: { 
+                  bookings: true,
+                  bookingLinks: true
+              }
           }
       }
     });
