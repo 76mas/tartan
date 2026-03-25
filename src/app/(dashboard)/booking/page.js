@@ -64,9 +64,9 @@ const { Title, Text } = Typography;
 
 // ── الثوابت ───────────────────────────────────────────────────
 const HOUR_START = 8;
-const HOUR_END = 27;
+const HOUR_END = 28; // تم التمديد للـ 4 فجراً
 const HOURS = Array.from(
-  { length: HOUR_END - HOUR_START },
+  { length: HOUR_END - HOUR_START + 1 },
   (_, i) => i + HOUR_START,
 );
 
@@ -107,28 +107,24 @@ function matchShort(b) {
 function fmtTime(iso) {
   return dayjs(iso).format("h:mm a");
 }
-function toHourFrac(iso, referenceDate) {
+function toHourFrac(iso) {
   const d = dayjs(iso);
-  let hour = d.hour();
+  let hour = d.hour(); // 0-23
+  let min = d.minute();
 
-  // إذا كان الوقت في الساعات الأولى من الصباح (مثلاً 1ص أو 2ص)
-  // وكان تاريخ اليوم المختار هو اليوم السابق، نعتبرها ساعة 24+
-  if (referenceDate) {
-    const ref = dayjs(referenceDate).startOf("day");
-    const bDate = d.startOf("day");
-    if (bDate.isAfter(ref)) {
-      hour += 24;
-    }
+  // إذا كانت الساعة 0 (12 منتصف الليل) أو حتى 7 صباحاً، نعتبرها تابعة للسهرة (24-31)
+  if (hour < 8) {
+    hour += 24;
   }
 
-  return hour + d.minute() / 60;
+  return hour + min / 60;
 }
 
 // ── شريط Timeline ─────────────────────────────────────────────
 function BookingSlot({ booking, isSelected, onClick }) {
-  const startFrac = toHourFrac(booking.startTime, booking.startTime);
-  const endFrac = toHourFrac(booking.endTime, booking.startTime);
-  const left = ((startFrac - HOUR_START) / (HOUR_END - HOUR_START)) * 100;
+  const startFrac = toHourFrac(booking.startTime);
+  const endFrac = toHourFrac(booking.endTime);
+  const right = ((startFrac - HOUR_START) / (HOUR_END - HOUR_START)) * 100;
   const width = ((endFrac - startFrac) / (HOUR_END - HOUR_START)) * 100;
   const s = STATUS_MAP[booking.status] ?? STATUS_MAP.confirmed;
   const narrow = endFrac - startFrac < 0.6;
@@ -159,7 +155,7 @@ function BookingSlot({ booking, isSelected, onClick }) {
         className="bslot"
         style={{
           position: "absolute",
-          right: `${left}%`,
+          right: `${right}%`,
           width: `${width}%`,
           top: 6,
           bottom: 6,
@@ -264,7 +260,14 @@ export default function BookingPage() {
     if (res.success) setTeams(res.data);
   };
 
-  // حجوزات اليوم المختار
+  // هل اليوم المختار هو "اليوم التشغيلي" الحالي؟
+  // اليوم التشغيلي يبدأ 8ص وينتهي 4ص فجر اليوم التالي
+  const isToday = useMemo(() => {
+    const todayShifted = now.hour() < 8 ? now.subtract(1, "day") : now;
+    return selectedDate.isSame(todayShifted, "day");
+  }, [selectedDate, now]);
+
+  // حجوزات اليوم المختار (من 8ص اليوم إلى 4ص فغداً)
   const dayBookings = useMemo(() => {
     const ds = selectedDate.format("YYYY-MM-DD");
     const nextDay = selectedDate.add(1, "day").format("YYYY-MM-DD");
@@ -273,12 +276,12 @@ export default function BookingPage() {
       .filter((b) => {
         const bStart = dayjs(b.startTime);
         const bDate = bStart.format("YYYY-MM-DD");
+        const hour = bStart.hour();
 
-        // إذا بدأ الحجز في اليوم المختار
-        if (bDate === ds) return true;
-
-        // أو إذا بدأ الحجز بعد منتصف الليل ولكن قبل الساعة 3 صباحاً (تعتبر تابعة لليوم السابق)
-        if (bDate === nextDay && bStart.hour() < 3) return true;
+        // حجز يبدأ بالنهار (من 8ص فما فوق) ويوافق نفس اليوم المختار
+        if (hour >= 8 && bDate === ds) return true;
+        // حجز يبدأ بالفجر (0ص إلى 7ص) ويوافق اليوم التالي لليوم المختار
+        if (hour < 8 && bDate === nextDay) return true;
 
         return false;
       });
@@ -287,8 +290,10 @@ export default function BookingPage() {
       .filter((l) => {
         const lStart = dayjs(l.matchTime);
         const lDate = lStart.format("YYYY-MM-DD");
-        if (lDate === ds) return true;
-        if (lDate === nextDay && lStart.hour() < 3) return true;
+        const hour = lStart.hour();
+
+        if (hour >= 8 && lDate === ds) return true;
+        if (hour < 8 && lDate === nextDay) return true;
         return false;
       })
       .map(l => {
@@ -301,7 +306,7 @@ export default function BookingPage() {
           team2: "رابط حجز عام",
           status: "public_link", 
           isPublic: true,
-          price: (l.price || 10000) * registeredCount, // السعر الكلي = سعر الشخص * عدد المسجلين
+          price: (l.price || 10000) * registeredCount,
           registeredCount
         };
       });
@@ -323,7 +328,6 @@ export default function BookingPage() {
     };
   }, [dayBookings]);
 
-  const isToday = selectedDate.isSame(dayjs(), "day");
   const teamOptions = useMemo(() => {
     const basic = teams.map((t) => ({ value: t.name, label: t.name }));
     return [...basic, { value: "فريق خارجي", label: "فريق خارجي" }];
@@ -774,27 +778,34 @@ export default function BookingPage() {
                       </div>
                       <div style={{ overflowX: "auto", padding: "16px 0" }}>
                         <div style={{ minWidth: 700, padding: "0 24px" }}>
-                          <div style={{ display: "flex", marginBottom: 8 }}>
-                            {HOURS.map((h) => (
-                              <div
-                                key={h}
-                                style={{ flex: 1, textAlign: "center" }}
-                              >
-                                <Text
-                                  style={{ fontSize: 12, color: "#94a3b8" }}
+                          <div style={{ position: "relative", height: 24, marginBottom: 8, direction: "rtl" }}>
+                            {HOURS.map((h) => {
+                              const pos = ((h - HOUR_START) / (HOUR_END - HOUR_START)) * 100;
+                              return (
+                                <div
+                                  key={h}
+                                  style={{
+                                    position: "absolute",
+                                    right: `${pos}%`,
+                                    transform: "translateX(50%)",
+                                    textAlign: "center",
+                                    width: 40,
+                                  }}
                                 >
-                                  {h < 12
-                                    ? `${h}ص`
-                                    : h === 12
-                                      ? "12م"
-                                      : h < 24
-                                        ? `${h - 12}م`
-                                        : h === 24
-                                          ? "12ص"
-                                          : `${h - 24}ص`}
-                                </Text>
-                              </div>
-                            ))}
+                                  <Text style={{ fontSize: 11, color: "#94a3b8", whiteSpace: "nowrap" }}>
+                                    {h < 12
+                                      ? `${h}ص`
+                                      : h === 12
+                                        ? "12م"
+                                        : h < 24
+                                          ? `${h - 12}م`
+                                          : h === 24
+                                            ? "12ص"
+                                            : `${h - 24}ص`}
+                                  </Text>
+                                </div>
+                              );
+                            })}
                           </div>
                           <div style={{ position: "relative", height: 64 }}>
                             <div
@@ -806,17 +817,15 @@ export default function BookingPage() {
                                 overflow: "hidden",
                                 background: "#f8fafc",
                                 border: "1px solid #f1f5f9",
+                                direction: "rtl"
                               }}
                             >
-                              {HOURS.map((h, i) => (
+                              {Array.from({ length: HOUR_END - HOUR_START }).map((_, i) => (
                                 <div
-                                  key={h}
+                                  key={i}
                                   style={{
                                     flex: 1,
-                                    borderRight:
-                                      i < HOURS.length - 1
-                                        ? "1px dashed #e2e8f0"
-                                        : "none",
+                                    borderLeft: i < (HOUR_END - HOUR_START) ? "1px dashed #e2e8f0" : "none",
                                   }}
                                 />
                               ))}
