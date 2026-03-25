@@ -21,11 +21,18 @@ export async function getDashboardStatsAction() {
       where: { ownerId: user.id }
     });
 
-    // 2. حجوزات اليوم
-    const bookingsToday = await prisma.booking.count({
+    // 2. حجوزات اليوم (عادية + روابط عامة)
+    const bookingsTodayCount = await prisma.booking.count({
       where: { 
         ownerId: user.id,
         startTime: { gte: startOfToday }
+      }
+    });
+
+    const publicGamesTodayCount = await prisma.bookingLink.count({
+      where: {
+        ownerId: user.id,
+        matchTime: { gte: startOfToday }
       }
     });
 
@@ -38,7 +45,7 @@ export async function getDashboardStatsAction() {
       _sum: { amount: true }
     });
 
-    // 4. إيرادات الشهر (من جدول الإيرادات + الحجوزات المؤكدة والمنتهية)
+    // 4. إيرادات الشهر (من جدول الإيرادات + الحجوزات العادية + الروابط العامة)
     const revenuesTable = await prisma.revenue.aggregate({
       where: { 
         ownerId: user.id,
@@ -56,7 +63,21 @@ export async function getDashboardStatsAction() {
       _sum: { totalPrice: true }
     });
 
-    const totalRevenueMonth = (revenuesTable._sum.amount || 0) + (bookingsRevenueValue._sum.totalPrice || 0);
+    // حساب إيرادات الروابط العامة لهذا الشهر
+    const publicLinks = await prisma.bookingLink.findMany({
+      where: {
+        ownerId: user.id,
+        matchTime: { gte: startOfMonth }
+      }
+    });
+
+    let publicLinksRevenue = 0;
+    publicLinks.forEach(link => {
+      const registeredCount = link.players?.reduce((sum, p) => sum + (parseInt(p["كم شخص تحجز؟"]) || 1), 0) || 0;
+      publicLinksRevenue += (link.price || 0) * registeredCount;
+    });
+
+    const totalRevenueMonth = (revenuesTable._sum.amount || 0) + (bookingsRevenueValue._sum.totalPrice || 0) + publicLinksRevenue;
 
     // 5. نشاط الأسبوع (للرسم البياني)
     const days = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -81,34 +102,76 @@ export async function getDashboardStatsAction() {
             _sum: { totalPrice: true }
         });
 
+        // إيرادات الروابط العامة لليوم المحدد
+        const dayPublicLinks = await prisma.bookingLink.findMany({
+          where: {
+             ownerId: user.id,
+             matchTime: { gte: dayStart, lte: dayEnd }
+          }
+        });
+
+        let dayPublicRev = 0;
+        dayPublicLinks.forEach(link => {
+          const registeredCount = link.players?.reduce((sum, p) => sum + (parseInt(p["كم شخص تحجز؟"]) || 1), 0) || 0;
+          dayPublicRev += (link.price || 0) * registeredCount;
+        });
+
         weekActivity.push({
             day: days[d.day()],
-            mony: (dayRevTable._sum.amount || 0) + (dayRevBook._sum.totalPrice || 0)
+            mony: (dayRevTable._sum.amount || 0) + (dayRevBook._sum.totalPrice || 0) + dayPublicRev
         });
     }
 
-    // 6. آخر الحجوزات
-    const recentBookings = await prisma.booking.findMany({
+    // 6. آخر الحجوزات (دمج العادي والعام)
+    const recentRegular = await prisma.booking.findMany({
       where: { ownerId: user.id },
       orderBy: { startTime: "desc" },
       take: 6
     });
+
+    const recentPublic = await prisma.bookingLink.findMany({
+      where: { ownerId: user.id },
+      orderBy: { matchTime: "desc" },
+      take: 6
+    });
+
+    const allRecent = [
+      ...recentRegular.map(b => ({
+         id: b.id,
+         team1: b.team1,
+         team2: b.team2,
+         phone: b.phone,
+         startTime: b.startTime.toISOString(),
+         totalPrice: b.totalPrice,
+         status: b.status,
+         type: 'regular'
+      })),
+      ...recentPublic.map(l => {
+         const registeredCount = l.players?.reduce((sum, p) => sum + (parseInt(p["كم شخص تحجز؟"]) || 1), 0) || 0;
+         return {
+           id: l.id,
+           team1: l.title,
+           team2: "رابط عام",
+           phone: "متعدد",
+           startTime: l.matchTime.toISOString(),
+           totalPrice: (l.price || 0) * registeredCount,
+           status: "public",
+           type: 'public'
+         }
+      })
+    ].sort((a, b) => new Date(b.startTime) - new Date(a.startTime)).slice(0, 6);
 
     return {
       success: true,
       data: {
         stats: {
           teams: teamsCount,
-          bookingsToday: bookingsToday,
+          bookingsToday: bookingsTodayCount + publicGamesTodayCount,
           monthlyExpenses: (expensesMonth._sum.amount || 0).toLocaleString() + " د.ع",
           monthlyRevenues: totalRevenueMonth.toLocaleString() + " د.ع"
         },
         weekActivity,
-        recentBookings: recentBookings.map(b => ({
-          ...b,
-          startTime: b.startTime instanceof Date ? b.startTime.toISOString() : b.startTime,
-          endTime: b.endTime instanceof Date ? b.endTime.toISOString() : b.endTime,
-        }))
+        recentBookings: allRecent
       }
     };
   } catch (error) {

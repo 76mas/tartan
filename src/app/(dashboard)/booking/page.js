@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import {
   Typography,
   Button,
@@ -226,11 +227,20 @@ export default function BookingPage() {
   const [linkForm] = Form.useForm();
   const [viewLinkPlayers, setViewLinkPlayers] = useState(null);
 
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
   // جلب البيانات عند التحميل
   useEffect(() => {
     fetchBookings();
     fetchTeams();
     fetchLinks();
+    
+    if (searchParams.get("add") === "true") {
+      setIsModalOpen(true);
+      router.replace("/booking");
+    }
+
     const timer = setInterval(() => setNow(dayjs()), 60000);
     return () => clearInterval(timer);
   }, []);

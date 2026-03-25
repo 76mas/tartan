@@ -9,6 +9,7 @@ import {
   Row,
   Col,
   Avatar,
+  Button,
 } from "antd";
 import {
   TeamOutlined,
@@ -16,8 +17,11 @@ import {
   TrophyOutlined,
   DollarOutlined,
   ArrowUpOutlined,
+  ArrowDownOutlined,
   PhoneOutlined,
+  PlusOutlined,
 } from "@ant-design/icons";
+import Link from "next/link";
 import {
   BarChart,
   Bar,
@@ -39,23 +43,30 @@ const columns = [
   {
     title: "المباراة",
     key: "teams",
-    render: (_, record) => (
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Text strong style={{ fontSize: 13 }}>
-          {record.team1}
-        </Text>
-        <Text style={{ color: "#94a3b8", fontSize: 11, fontWeight: 700 }}>
-          {record.team2 === "فريق خارجي" ? "" : "ضد"}
-        </Text>
-        {record.team2 !== "فريق خارجي" && (
-          <>
+    render: (_, record) => {
+      if (record.type === "public") {
+        return (
+          <Text strong style={{ fontSize: 13 }}>
+            {record.team1}
+          </Text>
+        );
+      }
+      return (
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Text strong style={{ fontSize: 13 }}>
+            {record.team1}
+          </Text>
+          <Text style={{ color: "#94a3b8", fontSize: 11, fontWeight: 700 }}>
+            {record.team2 === "فريق خارجي" ? "" : "ضد"}
+          </Text>
+          {record.team2 !== "فريق خارجي" && (
             <Text strong style={{ fontSize: 13 }}>
               {record.team2}
             </Text>
-          </>
-        )}
-      </div>
-    ),
+          )}
+        </div>
+      );
+    },
   },
   {
     title: "رقم الهاتف",
@@ -106,6 +117,7 @@ const columns = [
         confirmed: { label: "مؤكد", color: "green" },
         cancelled: { label: "ملغي", color: "red" },
         completed: { label: "منتهي", color: "blue" },
+        public: { label: "مباراة عامة", color: "purple" },
       };
       const s = map[status] ?? { label: status, color: "default" };
       return <Tag color={s.color}>{s.label}</Tag>;
@@ -214,6 +226,8 @@ export default function DashboardPage() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          flexWrap: "wrap",
+          gap: 16,
         }}
       >
         <div>
@@ -223,6 +237,50 @@ export default function DashboardPage() {
           <Text style={{ color: "#94a3b8", fontSize: 13 }}>
             مرحباً، إليك ملخص نشاط ملعبك المالي والعملي
           </Text>
+        </div>
+
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <Link href="/booking?add=true">
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              style={{
+                borderRadius: 10,
+                background: "#4f7df3",
+                border: "none",
+              }}
+            >
+              إضافة حجز
+            </Button>
+          </Link>
+          <Link href="/revenues?add=true">
+            <Button
+              type="primary"
+              icon={<ArrowUpOutlined />}
+              style={{
+                borderRadius: 10,
+                background: "#10b981",
+                border: "none",
+              }}
+            >
+              إضافة ايراد
+            </Button>
+          </Link>
+          <Link href="/expenses?add=true">
+            <Button
+              type="primary"
+              icon={<ArrowDownOutlined />}
+              danger
+              style={{ borderRadius: 10 }}
+            >
+              إضافة مصروف
+            </Button>
+          </Link>
+          <Link href="/teams?add=true">
+            <Button icon={<TeamOutlined />} style={{ borderRadius: 10 }}>
+              إضافة فريق
+            </Button>
+          </Link>
         </div>
       </div>
 

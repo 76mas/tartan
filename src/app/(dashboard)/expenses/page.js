@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import {
   Typography,
   Button,
@@ -52,6 +53,9 @@ export default function ExpensesPage() {
     fetchExpenses(true);
   }, []);
 
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
   const fetchExpenses = async (showLoading = false) => {
     if (showLoading) setLoading(true);
     const res = await getExpensesAction();
@@ -62,6 +66,13 @@ export default function ExpensesPage() {
     }
     if (showLoading) setLoading(false);
   };
+
+  useEffect(() => {
+    if (searchParams.get("add") === "true") {
+      handleAdd();
+      router.replace("/expenses");
+    }
+  }, [searchParams]);
 
   const handleAdd = () => {
     setEditingItem(null);

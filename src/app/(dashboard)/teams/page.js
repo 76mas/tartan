@@ -32,13 +32,9 @@ import {
   TrophyOutlined,
   EyeOutlined,
 } from "@ant-design/icons";
-import {
-  getTeamsAction,
-  createTeamAction,
-  updateTeamAction,
-  deleteTeamAction,
-} from "./action";
+import { getTeamsAction, createTeamAction, updateTeamAction, deleteTeamAction } from "./action";
 import { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 
 const { Title, Text } = Typography;
 
@@ -321,10 +317,17 @@ export default function TeamsPage() {
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
   // جلب البيانات عند التحميل
   useEffect(() => {
     fetchTeams(true);
-  }, []);
+    if (searchParams.get("add") === "true") {
+      handleAdd();
+      router.replace("/teams");
+    }
+  }, [searchParams]);
 
   const fetchTeams = async (showLoading = false) => {
     if (showLoading) setLoading(true);
