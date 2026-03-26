@@ -261,16 +261,38 @@ export default function PublicGamePage({ params }) {
       <div className="py-10 px-4">
         <div style={{ maxWidth: 650, margin: "0 auto" }}>
           {/* Header Section */}
-          <div style={{ textAlign: "center", marginBottom: 40 }}>
-            <TeamOutlined
-              style={{ fontSize: 40, color: "#10b981", marginBottom: 16 }}
-            />
-            <Title level={2} style={{ margin: 0 }}>
-              استمارة حجز لقاء
-            </Title>
-            <Text type="secondary">
-              يرجى تعبئة التفاصيل أدناه للانضمام إلى المباراة
-            </Text>
+          <div style={{ textAlign: "center", marginBottom: 20 }}>
+            <div className="flex justify-center items-center w-full mb-[50px]">
+              <img
+                className="mb-11"
+                src="/image/logo.jpg"
+                alt="Logo"
+                style={{
+                  width: 70,
+                  height: 70,
+                  borderRadius: 10,
+                  flexShrink: 0,
+                  objectFit: "cover",
+                  background: "#fff",
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
+                }}
+              />
+            </div>
+
+            <div className="mt-[20px] flex flex-col gap-2">
+              <Title
+                level={2}
+                style={{
+                  margin: 0,
+                  color: "#008138b5",
+                }}
+              >
+                استمارة حجز لقاء
+              </Title>
+              <Text type="secondary">
+                يرجى تعبئة التفاصيل أدناه للانضمام إلى المباراة
+              </Text>
+            </div>
           </div>
 
           {/* Game Info Card */}
@@ -458,8 +480,8 @@ export default function PublicGamePage({ params }) {
                       progressPercent < 40
                         ? "linear-gradient(90deg, #ef4444, #f87171, #dc2626, #ef4444)"
                         : progressPercent < 80
-                        ? "linear-gradient(90deg, #f59e0b, #fbbf24, #d97706, #f59e0b)"
-                        : "linear-gradient(90deg, #10b981, #34d399, #059669, #10b981)",
+                          ? "linear-gradient(90deg, #f59e0b, #fbbf24, #d97706, #f59e0b)"
+                          : "linear-gradient(90deg, #10b981, #34d399, #059669, #10b981)",
                     backgroundSize: "200% 200%",
                   }}
                 />
