@@ -103,24 +103,19 @@ function SidebarContent({ pathname, collapsed, onClose, owner, onLogout }) {
           transition: "all 0.25s",
         }}
       >
-        <div
+        <img
+          src="/image/logo.jpg"
+          alt="Logo"
           style={{
             width: 38,
             height: 38,
             borderRadius: 10,
             flexShrink: 0,
-            background: "linear-gradient(135deg,#4f7df3,#7c5cbf)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 18,
-            fontWeight: 700,
-            color: "#fff",
-            boxShadow: "0 4px 12px rgba(79,125,243,0.4)",
+            objectFit: "cover",
+            background: "#fff",
+            boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
           }}
-        >
-          ت
-        </div>
+        />
         {!collapsed && (
           <div style={{ overflow: "hidden" }}>
             <Text
@@ -533,7 +528,19 @@ export default function DashboardLayout({ children }) {
                   color: "#4f7df3",
                 }}
               >
-                <ShopOutlined style={{ fontSize: 20 }} />
+                <img
+                  src="/image/football.png"
+                  alt="Logo"
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 10,
+                    flexShrink: 0,
+                    objectFit: "cover",
+                    background: "#fff",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
+                  }}
+                />
               </div>
             </div>
           </div>

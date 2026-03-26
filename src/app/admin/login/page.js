@@ -54,21 +54,20 @@ export default function AdminLoginPage() {
         }}
       >
         <div style={{ textAlign: "center", marginBottom: 30 }}>
-          <div style={{
-            width: 60,
-            height: 60,
-            borderRadius: 16,
-            background: "linear-gradient(135deg, #6366f1, #a855f7)",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 28,
-            color: "#fff",
-            marginBottom: 16,
-            boxShadow: "0 8px 16px rgba(99, 102, 241, 0.4)"
-          }}>
-            <SafetyOutlined />
-          </div>
+          <img
+            src="/image/logo.jpg"
+            alt="Logo"
+            style={{
+              width: 60,
+              height: 60,
+              borderRadius: 16,
+              display: "inline-block",
+              marginBottom: 16,
+              objectFit: "cover",
+              background: "#fff",
+              boxShadow: "0 8px 16px rgba(0,0,0,0.1)",
+            }}
+          />
           <Title level={3} style={{ color: "#fff", margin: 0 }}>نظام الإشراف العام</Title>
           <Text style={{ color: "#94a3b8" }}>لوحة تحكم السوبر أدمن - تارتان</Text>
         </div>

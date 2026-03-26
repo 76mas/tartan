@@ -11,6 +11,9 @@ const notoKufi = Noto_Kufi_Arabic({
 export const metadata = {
   title: "تارتان — لوحة التحكم",
   description: "لوحة تحكم إدارة ملاعب تارتان",
+  icons: {
+    icon: "/image/logo.jpg",
+  },
 };
 
 export default function RootLayout({ children }) {
