@@ -346,7 +346,11 @@ export default function RevenuesPage() {
                 rules={[{ required: true, message: "يرجى إدخال المبلغ" }]}
               >
                 <InputNumber
-                  style={{ width: "100%", borderRadius: 8 }}
+                  style={{
+                    width: "100%",
+                    borderRadius: 8,
+                    fontSize: "16px",
+                  }}
                   min={0}
                   placeholder="0"
                   className="text-base md:text-sm"
