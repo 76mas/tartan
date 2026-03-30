@@ -33,7 +33,7 @@ import {
   getRevenuesAction,
   createRevenueAction,
   updateRevenueAction,
-  deleteRevenueAction
+  deleteRevenueAction,
 } from "./action";
 
 const { Title, Text } = Typography;
@@ -108,7 +108,9 @@ export default function RevenuesPage() {
     }
 
     if (res.success) {
-      messageApi.success(editingItem ? "تم التعديل بنجاح" : "تمت الإضافة بنجاح ✓");
+      messageApi.success(
+        editingItem ? "تم التعديل بنجاح" : "تمت الإضافة بنجاح ✓",
+      );
       setIsModalOpen(false);
       fetchRevenues();
     } else {
@@ -290,7 +292,7 @@ export default function RevenuesPage() {
           columns={columns}
           dataSource={data}
           rowKey="id"
-          scroll={{ x: 'max-content' }}
+          scroll={{ x: "max-content" }}
           pagination={{ pageSize: 8 }}
           locale={{ emptyText: "لا توجد سجلات إيرادات" }}
         />
@@ -331,10 +333,11 @@ export default function RevenuesPage() {
           >
             <Input
               placeholder="مثال: حجز ساعة كاملة"
+              className="text-base md:text-sm"
               style={{ borderRadius: 8 }}
             />
           </Form.Item>
- 
+
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item
@@ -346,6 +349,7 @@ export default function RevenuesPage() {
                   style={{ width: "100%", borderRadius: 8 }}
                   min={0}
                   placeholder="0"
+                  className="text-base md:text-sm"
                 />
               </Form.Item>
             </Col>
@@ -370,6 +374,7 @@ export default function RevenuesPage() {
             <Input.TextArea
               placeholder="أضف تفاصيل أخرى..."
               rows={3}
+              className="text-base md:text-sm"
               style={{ borderRadius: 8 }}
             />
           </Form.Item>
